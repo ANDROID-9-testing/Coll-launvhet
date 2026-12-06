@@ -341,6 +341,16 @@
     <string name="search_modpack_download_error">Failed to download modpack metadata</string>
     <string name="search_mod_no_result">No mods found</string>
     <string name="search_mod_error">Failed to find mods</string>
+    <string name="search_filter_source">Source</string>
+    <string name="search_filter_any_source">Any source</string>
+    <string name="search_filter_modrinth">Modrinth</string>
+    <string name="search_filter_curseforge">CurseForge</string>
+    <string name="search_filter_modloader">Mod loader</string>
+    <string name="search_filter_any_loader">Any mod loader</string>
+    <string name="modloader_fabric">Fabric</string>
+    <string name="modloader_forge">Forge</string>
+    <string name="modloader_quilt">Quilt</string>
+    <string name="modloader_neoforge">NeoForge</string>
     <string name="mods_vanilla_instance_warning">%s is a vanilla instance.\n\nMod downloads are only available for mod loader instances (Fabric, Forge, Quilt, NeoForge).</string>
     <string name="mod_download_progress">Downloading mod (%.2f MB / %.2f MB)</string>
     <string name="mod_download_success">Downloaded mod: %s</string>

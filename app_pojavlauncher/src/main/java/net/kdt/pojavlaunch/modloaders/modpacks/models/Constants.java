@@ -4,6 +4,7 @@ public class Constants {
     private Constants(){}
 
     /** Types of modpack apis */
+    public static final int SOURCE_ANY = -1;
     public static final int SOURCE_MODRINTH = 0x0;
     public static final int SOURCE_CURSEFORGE = 0x1;
     public static final int SOURCE_TECHNIC = 0x2;

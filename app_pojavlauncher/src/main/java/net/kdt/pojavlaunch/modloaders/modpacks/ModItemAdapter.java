@@ -91,7 +91,9 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         }
         this.mSearchFilters = searchFilters;
         this.mLastPage = false;
-        mTaskInProgress = new SelfReferencingFuture(new SearchApiTask(mSearchFilters, null))
+        // Snapshot the filters: the caller mutates the shared instance for the
+        // next search while this task may still be reading it in the background.
+        mTaskInProgress = new SelfReferencingFuture(new SearchApiTask(mSearchFilters.copy(), null))
                 .startOnExecutor(PojavApplication.sExecutorService);
     }
 
@@ -144,7 +146,7 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 
     private void loadMoreResults() {
         if(mTaskInProgress != null) return;
-        mTaskInProgress = new SelfReferencingFuture(new SearchApiTask(mSearchFilters, mCurrentResult))
+        mTaskInProgress = new SelfReferencingFuture(new SearchApiTask(mSearchFilters.copy(), mCurrentResult))
                 .startOnExecutor(PojavApplication.sExecutorService);
     }
 
@@ -431,25 +433,38 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             ModItem[] prevModItems = mModItems;
             SearchResult result = mModpackApi.searchMod(mSearchFilters, mPreviousResult);
             ModItem[] newModItems = result != null ? result.results : null;
+            boolean isPagination = mPreviousResult != null;
             ModItem[] resultModItems;
             boolean lastPage;
-            if(newModItems != null && newModItems.length != 0 && prevModItems != null && mPreviousResult != null) {
+            boolean showNoResults;
+            if(newModItems == null) {
+                // Search failed (network/API error). Keep whatever is already
+                // on screen instead of blanking the list.
+                resultModItems = isPagination ? prevModItems : null;
+                lastPage = true;
+                showNoResults = false;
+            }else if(newModItems.length == 0) {
+                if(isPagination) {
+                    // End of results: keep the items already shown. Replacing
+                    // them with an empty array here blanked the whole browser
+                    // as soon as pagination ran past the last page.
+                    resultModItems = prevModItems;
+                    showNoResults = false;
+                }else {
+                    resultModItems = MOD_ITEMS_EMPTY;
+                    showNoResults = true;
+                }
+                lastPage = true;
+            }else if(isPagination && prevModItems != null) {
                 resultModItems = new ModItem[newModItems.length + prevModItems.length];
                 System.arraycopy(prevModItems, 0, resultModItems, 0, prevModItems.length);
                 System.arraycopy(newModItems, 0, resultModItems, prevModItems.length, newModItems.length);
                 lastPage = false;
-            }else if(newModItems != null && newModItems.length != 0) {
+                showNoResults = false;
+            }else {
                 resultModItems = newModItems;
                 lastPage = false;
-            }else if(newModItems != null) {
-                resultModItems = MOD_ITEMS_EMPTY;
-                lastPage = true;
-            }else if(mPreviousResult != null) {
-                resultModItems = prevModItems;
-                lastPage = true;
-            }else {
-                resultModItems = null;
-                lastPage = true;
+                showNoResults = false;
             }
             Tools.runOnUiThread(()->{
                 if(myFuture.isCancelled()) return;
@@ -459,7 +474,11 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                 if(resultModItems != null) {
                     mModItems = resultModItems;
                     notifyDataSetChanged();
-                    mSearchResultCallback.onSearchFinished();
+                    if(showNoResults) {
+                        mSearchResultCallback.onSearchError(SearchResultCallback.ERROR_NO_RESULTS);
+                    }else {
+                        mSearchResultCallback.onSearchFinished();
+                    }
                 }else {
                     mSearchResultCallback.onSearchError(SearchResultCallback.ERROR_INTERNAL);
                 }

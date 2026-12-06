@@ -6,7 +6,6 @@ import android.util.Log;
 
 import androidx.annotation.NonNull;
 
-import net.kdt.pojavlaunch.PojavApplication;
 import net.kdt.pojavlaunch.R;
 import net.kdt.pojavlaunch.Tools;
 import net.kdt.pojavlaunch.modloaders.modpacks.models.Constants;
@@ -25,6 +24,8 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -37,7 +38,12 @@ public class CommonApi implements ModpackApi {
 
     private final ModpackApi mCurseforgeApi;
     private final ModpackApi mModrinthApi;
+    // Array order matches Constants: index 0 = SOURCE_MODRINTH, index 1 = SOURCE_CURSEFORGE
     private final ModpackApi[] mModpackApis;
+    // Dedicated pool: a search task blocks on these futures, so sharing the
+    // app-wide 4-thread pool lets a few stuck/cancelled HTTP calls starve
+    // every later search in the same session.
+    private final ExecutorService mSearchExecutor = Executors.newCachedThreadPool();
 
     public CommonApi(String curseforgeApiKey) {
         mCurseforgeApi = new CurseforgeApi(curseforgeApiKey);
@@ -56,6 +62,10 @@ public class CommonApi implements ModpackApi {
 
         Future<?>[] futures = new Future<?>[mModpackApis.length];
         for(int i = 0; i < mModpackApis.length; i++) {
+            // Respect the source filter: SOURCE_ANY searches both apis, otherwise
+            // only the api whose index matches the selected source is queried.
+            // Its slot stays null and is skipped when fusing/paginating below.
+            if(searchFilters.source != Constants.SOURCE_ANY && searchFilters.source != i) continue;
             // If there is an array and its length is zero, this means that we've exhausted the results for this
             // search query and we don't need to actually do the search
             if(results[i] != null && results[i].results.length == 0) continue;
@@ -63,7 +73,7 @@ public class CommonApi implements ModpackApi {
             // and the previous result is null, it means that na error has occured on the previous
             // page. We lost contingency anyway, so don't bother requesting.
             if(previousPageResult != null && results[i] == null) continue;
-            futures[i] = PojavApplication.sExecutorService.submit(new ApiDownloadTask(i, searchFilters,
+            futures[i] = mSearchExecutor.submit(new ApiDownloadTask(i, searchFilters,
                     results[i]));
         }
 

@@ -5,10 +5,12 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ProgressBar;
+import android.widget.Spinner;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -23,6 +25,7 @@ import net.kdt.pojavlaunch.R;
 import net.kdt.pojavlaunch.modloaders.modpacks.ModItemAdapter;
 import net.kdt.pojavlaunch.modloaders.modpacks.api.CommonApi;
 import net.kdt.pojavlaunch.modloaders.modpacks.api.ModpackApi;
+import net.kdt.pojavlaunch.modloaders.modpacks.models.Constants;
 import net.kdt.pojavlaunch.modloaders.modpacks.models.SearchFilters;
 import net.kdt.pojavlaunch.profiles.VersionSelectorDialog;
 import net.kdt.pojavlaunch.progresskeeper.ProgressKeeper;
@@ -165,6 +168,10 @@ public class SearchModFragment extends Fragment implements ModItemAdapter.Search
     private void searchMods(String name) {
         mSearchProgressBar.setVisibility(View.VISIBLE);
         mSearchFilters.name = name == null ? "" : name;
+        // A fresh search replaces the whole list: jump back to the top (this
+        // also restores the search overlay if it was scrolled away) instead of
+        // leaving the view stranded at the old scroll position.
+        if(mRecyclerview != null) mRecyclerview.scrollToPosition(0);
         mModItemAdapter.performSearchQuery(mSearchFilters);
     }
 
@@ -178,13 +185,56 @@ public class SearchModFragment extends Fragment implements ModItemAdapter.Search
             TextView mSelectedVersion = dialog.findViewById(R.id.search_mod_selected_mc_version_textview);
             Button mSelectVersionButton = dialog.findViewById(R.id.search_mod_mc_version_button);
             Button mApplyButton = dialog.findViewById(R.id.search_mod_apply_filters);
+            Spinner mSourceSpinner = dialog.findViewById(R.id.search_mod_source_spinner);
+            Spinner mLoaderSpinner = dialog.findViewById(R.id.search_mod_loader_spinner);
+            View mLoaderLabel = dialog.findViewById(R.id.search_mod_loader_label);
 
             assert mSelectVersionButton != null;
             assert mSelectedVersion != null;
             assert mApplyButton != null;
+            assert mSourceSpinner != null;
+            assert mLoaderSpinner != null;
 
             // Setup the expendable list behavior
             mSelectVersionButton.setOnClickListener(v -> VersionSelectorDialog.open(v.getContext(), true, (id, snapshot)-> mSelectedVersion.setText(id)));
+
+            // Source filter: search both hosts, or only Modrinth / only CurseForge.
+            // Values are the Constants source ids.
+            final int[] sourceValues = {Constants.SOURCE_ANY, Constants.SOURCE_MODRINTH, Constants.SOURCE_CURSEFORGE};
+            String[] sourceLabels = {
+                    getString(R.string.search_filter_any_source),
+                    getString(R.string.search_filter_modrinth),
+                    getString(R.string.search_filter_curseforge)};
+            mSourceSpinner.setAdapter(new ArrayAdapter<>(requireContext(), android.R.layout.simple_spinner_item, sourceLabels));
+            for(int i = 0; i < sourceValues.length; i++) {
+                if(sourceValues[i] == mSearchFilters.source) {
+                    mSourceSpinner.setSelection(i);
+                    break;
+                }
+            }
+
+            // Mod loader filter (mods only; preselected from the instance in mod mode).
+            final String[] loaderValues = {null, "fabric", "forge", "quilt", "neoforge"};
+            String[] loaderLabels = {
+                    getString(R.string.search_filter_any_loader),
+                    getString(R.string.modloader_fabric),
+                    getString(R.string.modloader_forge),
+                    getString(R.string.modloader_quilt),
+                    getString(R.string.modloader_neoforge)};
+            mLoaderSpinner.setAdapter(new ArrayAdapter<>(requireContext(), android.R.layout.simple_spinner_item, loaderLabels));
+            for(int i = 0; i < loaderValues.length; i++) {
+                String value = loaderValues[i];
+                if(value == null ? mSearchFilters.modloader == null
+                        : value.equalsIgnoreCase(mSearchFilters.modloader)) {
+                    mLoaderSpinner.setSelection(i);
+                    break;
+                }
+            }
+            if(!mModeMod) {
+                // Modpacks have no single mod loader to filter by.
+                mLoaderSpinner.setVisibility(View.GONE);
+                if(mLoaderLabel != null) mLoaderLabel.setVisibility(View.GONE);
+            }
 
             // Apply visually all the current settings
             mSelectedVersion.setText(mSearchFilters.mcVersion);
@@ -192,6 +242,8 @@ public class SearchModFragment extends Fragment implements ModItemAdapter.Search
             // Apply the new settings
             mApplyButton.setOnClickListener(v -> {
                 mSearchFilters.mcVersion = mSelectedVersion.getText().toString();
+                mSearchFilters.source = sourceValues[mSourceSpinner.getSelectedItemPosition()];
+                mSearchFilters.modloader = loaderValues[mLoaderSpinner.getSelectedItemPosition()];
                 searchMods(mSearchEditText.getText().toString());
                 dialogInterface.dismiss();
             });
