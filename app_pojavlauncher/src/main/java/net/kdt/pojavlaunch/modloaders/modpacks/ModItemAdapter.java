@@ -129,6 +129,14 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
     }
 
     @Override
+    public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {
+        super.onViewRecycled(holder);
+        if(holder instanceof ViewHolder) {
+            ((ViewHolder) holder).clearThumbnail();
+        }
+    }
+
+    @Override
     public int getItemCount() {
         if(mLastPage || mModItems.length == 0) return mModItems.length;
         return mModItems.length+1;
@@ -287,25 +295,49 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                 mExtensionFuture = null;
             }
 
+            // Cancel the previous item's icon request and drop its thumbnail.
+            // Without this, a stale async callback could leave the previous
+            // mod's icon on this recycled row.
+            clearThumbnail();
+
             if(item.imageUrl != null) {
                 mIconView.setVisibility(View.VISIBLE);
                 mIconView.setImageResource(R.drawable.ic_download);
-                mImageReceiver = bm->{
+                final ModItem boundItem = item;
+                mImageReceiver = bm -> Tools.runOnUiThread(() -> {
+                    if(mModItem != boundItem) {
+                        // Row was rebound to another mod while this icon was
+                        // loading; this bitmap is not needed anymore.
+                        if(bm != null) bm.recycle();
+                        return;
+                    }
+                    mImageReceiver = null;
                     mThumbnailBitmap = bm;
-                    if(mImageReceiver == null) return;
-                    Tools.runOnUiThread(()->{
-                        if(mImageReceiver == null) return;
-                        setThumbnail(bm);
-                        mImageReceiver = null;
-                    });
-                };
-                mIconCache.getImage(mImageReceiver, String.valueOf(getBindingAdapterPosition()), item.imageUrl);
+                    setThumbnail(bm);
+                });
+                // The cache tag must be per-mod (apiSource_id), NOT the adapter
+                // position. A position tag ("0", "1", ...) makes the disk cache
+                // return the first search's icon for that row on every search.
+                mIconCache.getImage(mImageReceiver, item.getIconCacheTag(), item.imageUrl);
             }else {
                 mIconView.setVisibility(View.GONE);
+                mIconView.setImageDrawable(null);
                 mImageReceiver = null;
             }
 
             mSourceView.setImageResource(getSourceDrawable(item.apiSource));
+        }
+
+        private void clearThumbnail() {
+            if(mImageReceiver != null) {
+                mIconCache.cancelImage(mImageReceiver);
+                mImageReceiver = null;
+            }
+            if(mThumbnailBitmap != null) {
+                mIconView.setImageBitmap(null);
+                mThumbnailBitmap.recycle();
+                mThumbnailBitmap = null;
+            }
         }
 
         private void setThumbnail(Bitmap bm) {
