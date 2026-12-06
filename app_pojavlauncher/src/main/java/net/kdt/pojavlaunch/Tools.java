@@ -683,17 +683,74 @@ public final class Tools {
         if(v.contains("forge") || n.contains("forge")) return "forge";
         return null;
     }
+    /** Whether a whole token looks like a Minecraft version id (1.21.1, 1.7.10, 25w03a) */
+    private static boolean isMinecraftVersionId(@Nullable String s) {
+        return s != null && (s.matches("1\\.\\d+(\\.\\d+)?") || s.matches("[0-9]{2}w[0-9]{2}[a-z]"));
+    }
+
+    /**
+     * Extract the Minecraft version from a version id by looking at whole
+     * '-'-separated tokens only. Loader versions (fabric-loader-0.16.9-1.21.1,
+     * 1.21.1-forge-52.0.2) must never be mistaken for the game version, and
+     * substring matches are avoided (e.g. "neoforge-21.1.61" contains "1.1.61").
+     */
+    private static @Nullable String parseMinecraftVersionFromId(String versionId) {
+        // NeoForge ids carry no Minecraft version at all: neoforge-<ver>, where
+        // <ver> is <mcMinor>.<mcPatch>.<build> (21.1.61 -> 1.21.1, 20.4.237 -> 1.20.4).
+        if(versionId.toLowerCase(java.util.Locale.ROOT).startsWith("neoforge")) {
+            for(String part : versionId.split("-")) {
+                if(part.matches("\\d+\\.\\d+\\.\\d+")) {
+                    String[] n = part.split("\\.");
+                    return "0".equals(n[1]) ? "1." + n[0] : "1." + n[0] + "." + n[1];
+                }
+            }
+            return null;
+        }
+        String first = null, last = null;
+        int count = 0;
+        for(String part : versionId.split("-")) {
+            if(isMinecraftVersionId(part)) {
+                if(first == null) first = part;
+                last = part;
+                count++;
+            }
+        }
+        if(count == 1) return first;
+        if(first != null) {
+            // Several candidates: Forge style "<mc>-forge-<build>" starts with
+            // the game version, Fabric/Quilt style "...-<loader>-<mc>" ends with it.
+            String[] parts = versionId.split("-");
+            return parts.length > 0 && isMinecraftVersionId(parts[0]) ? first : last;
+        }
+        // No Minecraft-looking token. Do not fall back to the last segment:
+        // for loader ids that segment is the loader version, not the game's.
+        return null;
+    }
+
     public static @Nullable String getMcVersionFromProfile(@Nullable MinecraftProfile profile) {
         if(profile == null) return null;
         String v = profile.lastVersionId;
         if(v == null) return null;
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(1\\.\\d+(\\.\\d+)?|[0-9]{2}w[0-9]{2}[a-z])").matcher(v);
-        String last = null;
-        while(m.find()) last = m.group(1);
-        if(last != null) return last;
-        int idx = v.lastIndexOf('-');
-        if(idx >= 0 && idx + 1 < v.length()) return v.substring(idx + 1);
-        return v;
+        v = v.trim();
+        if(v.isEmpty() || v.equalsIgnoreCase("latest-release") || v.equalsIgnoreCase("latest-snapshot"))
+            return null;
+
+        // Definitive source: the version json on disk. Loader version jsons
+        // (Fabric/Forge/Quilt/NeoForge) inherit from the vanilla Minecraft
+        // version, and vanilla jsons are their own version. The id string
+        // alone is ambiguous (see parseMinecraftVersionFromId).
+        try {
+            JMinecraftVersionList.Version versionInfo = getVersionInfo(v, true);
+            if(versionInfo != null) {
+                if(isMinecraftVersionId(versionInfo.inheritsFrom)) return versionInfo.inheritsFrom;
+                if(isMinecraftVersionId(versionInfo.id)) return versionInfo.id;
+                if(versionInfo.inheritsFrom != null && !versionInfo.inheritsFrom.isEmpty())
+                    return versionInfo.inheritsFrom;
+            }
+        } catch (Exception ignored) {
+            // Version json not downloaded yet or unreadable; use id parsing below.
+        }
+        return parseMinecraftVersionFromId(v);
     }
 
     public static void buildNotificationChannel(Context context){
