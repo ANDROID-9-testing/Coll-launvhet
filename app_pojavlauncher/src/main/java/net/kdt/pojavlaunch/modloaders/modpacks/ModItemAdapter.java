@@ -299,7 +299,7 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                         mImageReceiver = null;
                     });
                 };
-                mIconCache.getImage(mImageReceiver, getBindingAdapterPosition(), item.imageUrl);
+                mIconCache.getImage(mImageReceiver, String.valueOf(getBindingAdapterPosition()), item.imageUrl);
             }else {
                 mIconView.setVisibility(View.GONE);
                 mImageReceiver = null;
@@ -344,9 +344,9 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 
         private void setState(ModDetail modDetail, boolean isReady) {
             if(modDetail == null) {
-                mVersionAdapter.setItems(null);
+                mVersionAdapter.setObjects(null);
             } else {
-                mVersionAdapter.setItems(modDetail.versionNames);
+                mVersionAdapter.setObjects(java.util.Arrays.asList(modDetail.versionNames));
             }
             mExtendedSpinner.setAdapter(mVersionAdapter);
             setInstallEnabled(isReady);
