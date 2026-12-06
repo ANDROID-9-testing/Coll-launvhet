@@ -273,7 +273,10 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                     if(!fileName.toLowerCase().endsWith(".jar")) fileName += ".jar";
                     File out = new File(modsDir, fileName);
                     DownloadUtils.downloadFileMonitored(url, out, new byte[8192],
-                            (curr, max) -> ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, (int) Math.max((max > 0 ? curr*100/max : 0),0), R.string.mod_download_progress, curr, max));
+                            // mod_download_progress uses %.2f (MB): curr/max are ints (bytes),
+                            // so they must be converted to doubles first or String.format
+                            // throws IllegalFormatConversionException (f != Integer).
+                            (curr, max) -> ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, (int) Math.max((max > 0 ? curr*100/max : 0),0), R.string.mod_download_progress, curr / 1048576.0, max / 1048576.0));
                     ProgressLayout.clearProgress(ProgressLayout.INSTALL_MODPACK);
                     Tools.runOnUiThread(() -> Toast.makeText(context, context.getString(R.string.mod_download_success, out.getName()), Toast.LENGTH_LONG).show());
                 } catch (Exception e) {
