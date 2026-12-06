@@ -704,6 +704,7 @@ public final class Tools {
         NotificationManagerCompat manager = NotificationManagerCompat.from(context);
         manager.createNotificationChannel(channel);
     }
+    public static void disableSplash(File dir) {
         File configDir = new File(dir, "config");
         if(FileUtils.ensureDirectorySilently(configDir)) {
             File forgeSplashFile = new File(dir, "config/splash.properties");
