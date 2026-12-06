@@ -44,11 +44,18 @@ public class CommonApi implements ModpackApi {
     // app-wide 4-thread pool lets a few stuck/cancelled HTTP calls starve
     // every later search in the same session.
     private final ExecutorService mSearchExecutor = Executors.newCachedThreadPool();
+    private final boolean mCurseforgeConfigured;
 
     public CommonApi(String curseforgeApiKey) {
         mCurseforgeApi = new CurseforgeApi(curseforgeApiKey);
         mModrinthApi = new ModrinthApi();
         mModpackApis = new ModpackApi[]{mModrinthApi, mCurseforgeApi};
+        // Builds made without the CURSEFORGE_API_KEY secret/file embed the
+        // placeholder "DUMMY" (see build.gradle getCFApiKey): every CurseForge
+        // request then fails with HTTP 403. Detect that up front instead of
+        // issuing requests that can never succeed.
+        String trimmedKey = curseforgeApiKey == null ? "" : curseforgeApiKey.trim();
+        mCurseforgeConfigured = !trimmedKey.isEmpty() && !"DUMMY".equals(trimmedKey);
     }
 
     @Override
@@ -62,6 +69,9 @@ public class CommonApi implements ModpackApi {
 
         Future<?>[] futures = new Future<?>[mModpackApis.length];
         for(int i = 0; i < mModpackApis.length; i++) {
+            // Skip CurseForge entirely when this build has no API key for it;
+            // its slot stays null and is skipped when fusing/paginating below.
+            if(mModpackApis[i] == mCurseforgeApi && !mCurseforgeConfigured) continue;
             // Respect the source filter: SOURCE_ANY searches both apis, otherwise
             // only the api whose index matches the selected source is queried.
             // Its slot stays null and is skipped when fusing/paginating below.

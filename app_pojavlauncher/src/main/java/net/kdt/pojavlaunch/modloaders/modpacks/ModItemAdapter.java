@@ -480,7 +480,12 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                         mSearchResultCallback.onSearchFinished();
                     }
                 }else {
-                    mSearchResultCallback.onSearchError(SearchResultCallback.ERROR_INTERNAL);
+                    // A single-source search that produced nothing means that
+                    // source failed (e.g. CurseForge without an API key in
+                    // this build); say so instead of a generic failure.
+                    mSearchResultCallback.onSearchError(mSearchFilters.source != Constants.SOURCE_ANY
+                            ? SearchResultCallback.ERROR_SOURCE_UNAVAILABLE
+                            : SearchResultCallback.ERROR_INTERNAL);
                 }
             });
         }
@@ -489,6 +494,7 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
     public interface SearchResultCallback {
         int ERROR_INTERNAL = 0;
         int ERROR_NO_RESULTS = 1;
+        int ERROR_SOURCE_UNAVAILABLE = 2;
         void onSearchFinished();
         void onSearchError(int error);
     }

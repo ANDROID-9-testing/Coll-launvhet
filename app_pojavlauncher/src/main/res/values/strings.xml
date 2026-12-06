@@ -341,6 +341,7 @@
     <string name="search_modpack_download_error">Failed to download modpack metadata</string>
     <string name="search_mod_no_result">No mods found</string>
     <string name="search_mod_error">Failed to find mods</string>
+    <string name="search_mod_source_unavailable">This source is unavailable. If you picked CurseForge, this build has no CurseForge API key configured.</string>
     <string name="search_filter_source">Source</string>
     <string name="search_filter_any_source">Any source</string>
     <string name="search_filter_modrinth">Modrinth</string>

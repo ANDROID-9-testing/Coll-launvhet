@@ -162,6 +162,10 @@ public class SearchModFragment extends Fragment implements ModItemAdapter.Search
                 mStatusTextView.setTextColor(mDefaultTextColor);
                 mStatusTextView.setText(mModeMod ? R.string.search_mod_no_result : R.string.search_modpack_no_result);
                 break;
+            case ERROR_SOURCE_UNAVAILABLE:
+                mStatusTextView.setTextColor(Color.RED);
+                mStatusTextView.setText(R.string.search_mod_source_unavailable);
+                break;
         }
     }
 
