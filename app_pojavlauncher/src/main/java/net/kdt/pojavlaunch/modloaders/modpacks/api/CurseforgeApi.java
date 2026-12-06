@@ -47,6 +47,16 @@ public class CurseforgeApi implements ModpackApi{
     private static final int CURSEFORGE_PAGINATION_END_REACHED = -1;
     private static final int CURSEFORGE_PAGINATION_ERROR = -2;
 
+    private static Integer getModLoaderType(String loader) {
+        if(loader == null) return null;
+        String l = loader.toLowerCase(java.util.Locale.ROOT);
+        if("forge".equals(l)) return 1;
+        if("fabric".equals(l)) return 4;
+        if("quilt".equals(l)) return 5;
+        if("neoforge".equals(l)) return 6;
+        return null;
+    }
+
     private final ApiHandler mApiHandler;
     public CurseforgeApi(String apiKey) {
         mApiHandler = new ApiHandler("https://api.curseforge.com/v1", apiKey);
@@ -62,6 +72,10 @@ public class CurseforgeApi implements ModpackApi{
         params.put("searchFilter", searchFilters.name);
         params.put("sortField", CURSEFORGE_SORT_RELEVANCY);
         params.put("sortOrder", "desc");
+        if(!searchFilters.isModpack && searchFilters.modloader != null && !searchFilters.modloader.isEmpty()) {
+            Integer type = getModLoaderType(searchFilters.modloader);
+            if(type != null) params.put("modLoaderType", type);
+        }
         if(searchFilters.mcVersion != null && !searchFilters.mcVersion.isEmpty())
             params.put("gameVersion", searchFilters.mcVersion);
         if(previousPageResult != null)

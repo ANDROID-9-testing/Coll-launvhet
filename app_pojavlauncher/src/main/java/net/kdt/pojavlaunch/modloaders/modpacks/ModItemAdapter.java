@@ -1,6 +1,7 @@
 package net.kdt.pojavlaunch.modloaders.modpacks;
 
 import android.annotation.SuppressLint;
+import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.view.LayoutInflater;
@@ -11,6 +12,7 @@ import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.constraintlayout.widget.ConstraintLayout;
@@ -19,6 +21,7 @@ import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.kdt.SimpleArrayAdapter;
+import com.kdt.mcgui.ProgressLayout;
 
 import net.kdt.pojavlaunch.PojavApplication;
 import net.kdt.pojavlaunch.R;
@@ -31,9 +34,14 @@ import net.kdt.pojavlaunch.modloaders.modpacks.models.ModDetail;
 import net.kdt.pojavlaunch.modloaders.modpacks.models.ModItem;
 import net.kdt.pojavlaunch.modloaders.modpacks.models.SearchFilters;
 import net.kdt.pojavlaunch.modloaders.modpacks.models.SearchResult;
+import net.kdt.pojavlaunch.prefs.LauncherPreferences;
 import net.kdt.pojavlaunch.progresskeeper.TaskCountListener;
+import net.kdt.pojavlaunch.utils.DownloadUtils;
+import net.kdt.pojavlaunch.value.launcherprofiles.LauncherProfiles;
+import net.kdt.pojavlaunch.value.launcherprofiles.MinecraftProfile;
 
-import java.util.Arrays;
+import java.io.File;
+import java.io.IOException;
 import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -61,13 +69,19 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
     private SearchResult mCurrentResult;
     private boolean mLastPage;
     private boolean mTasksRunning;
+    private final boolean mModpackMode;
 
 
     public ModItemAdapter(Resources resources, ModpackApi api, SearchResultCallback callback) {
+        this(resources, api, callback, true);
+    }
+
+    public ModItemAdapter(Resources resources, ModpackApi api, SearchResultCallback callback, boolean modpackMode) {
         mCornerDimensionCache = resources.getDimension(R.dimen._1sdp) / 250;
         mModpackApi = api;
         mModItems = new ModItem[]{};
         mSearchResultCallback = callback;
+        mModpackMode = modpackMode;
     }
 
     public void performSearchQuery(SearchFilters searchFilters) {
@@ -175,10 +189,16 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                     mExtendedSpinner = mExtendedLayout.findViewById(R.id.mod_extended_version_spinner);
                     mExtendedErrorTextView = mExtendedLayout.findViewById(R.id.mod_extended_error_textview);
 
-                    mExtendedButton.setOnClickListener(v1 -> mModpackApi.handleInstallation(
-                            mExtendedButton.getContext().getApplicationContext(),
-                            mModDetail,
-                            mExtendedSpinner.getSelectedItemPosition()));
+                    mExtendedButton.setOnClickListener(v1 -> {
+                        if(mModpackMode) {
+                            mModpackApi.handleInstallation(
+                                    mExtendedButton.getContext().getApplicationContext(),
+                                    mModDetail,
+                                    mExtendedSpinner.getSelectedItemPosition());
+                        } else {
+                            installModToCurrentInstance(mExtendedButton.getContext(), mModDetail, mExtendedSpinner.getSelectedItemPosition());
+                        }
+                    });
                     mExtendedSpinner.setAdapter(mLoadingAdapter);
                 } else {
                     if(isExtended()) closeDetailedView();
@@ -221,96 +241,116 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                 }
             });
 
-            // Define click listener for the ViewHolder's View
             mTitle = view.findViewById(R.id.mod_title_textview);
             mDescription = view.findViewById(R.id.mod_body_textview);
             mIconView = view.findViewById(R.id.mod_thumbnail_imageview);
             mSourceView = view.findViewById(R.id.mod_source_imageview);
         }
 
-        /** Display basic info about the moditem */
+        private void installModToCurrentInstance(Context context, ModDetail modDetail, int selectedVersion) {
+            ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, 0, R.string.global_waiting);
+            PojavApplication.sExecutorService.execute(() -> {
+                try {
+                    LauncherProfiles.load();
+                    MinecraftProfile profile = LauncherProfiles.mainProfileJson.profiles.get(LauncherPreferences.DEFAULT_PREF.getString(LauncherPreferences.PREF_KEY_CURRENT_PROFILE, ""));
+                    if(profile == null) profile = LauncherProfiles.getCurrentProfile();
+                    File gameDir = Tools.getGameDirPath(profile);
+                    File modsDir = new File(gameDir, "mods");
+                    if(!modsDir.exists() && !modsDir.mkdirs()) throw new IOException("Failed to create mods directory");
+                    String url = modDetail.versionUrls[selectedVersion];
+                    String rawName = modDetail.versionNames[selectedVersion];
+                    String fileName = rawName.replaceAll("[^a-zA-Z0-9._-]", "_");
+                    if(!fileName.toLowerCase().endsWith(".jar")) fileName += ".jar";
+                    File out = new File(modsDir, fileName);
+                    DownloadUtils.downloadFileMonitored(url, out, new byte[8192],
+                            (curr, max) -> ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, (int) Math.max((max > 0 ? curr*100/max : 0),0), R.string.mod_download_progress, curr, max));
+                    ProgressLayout.clearProgress(ProgressLayout.INSTALL_MODPACK);
+                    Tools.runOnUiThread(() -> Toast.makeText(context, context.getString(R.string.mod_download_success, out.getName()), Toast.LENGTH_LONG).show());
+                } catch (Exception e) {
+                    ProgressLayout.clearProgress(ProgressLayout.INSTALL_MODPACK);
+                    Tools.showErrorRemote(context, R.string.mod_download_failed, e);
+                }
+            });
+        }
+
         public void setStateLimited(ModItem item) {
             mModDetail = null;
-            if(mThumbnailBitmap != null) {
-                mIconView.setImageBitmap(null);
-                mThumbnailBitmap.recycle();
-            }
-            if(mImageReceiver != null) {
-                mIconCache.cancelImage(mImageReceiver);
-            }
+            mModItem = item;
+            closeDetailedView();
+            mTitle.setText(item.title);
+            mDescription.setText(item.description);
+
+            // If there is an extension future in progress, cancel it to prevent
+            // the future from extending a recycled view holder
             if(mExtensionFuture != null) {
-                /*
-                 * Since this method reinitializes the ViewHolder for a new mod, this Future stops being ours, so we cancel it
-                 * and null it. The rest is handled above
-                 */
                 mExtensionFuture.cancel(true);
                 mExtensionFuture = null;
             }
 
-            mModItem = item;
-            // here the previous reference to the image receiver will disappear
-            mImageReceiver = bm->{
+            if(item.imageUrl != null) {
+                mIconView.setVisibility(View.VISIBLE);
+                mIconView.setImageResource(R.drawable.ic_download);
+                mImageReceiver = bm->{
+                    mThumbnailBitmap = bm;
+                    if(mImageReceiver == null) return;
+                    Tools.runOnUiThread(()->{
+                        if(mImageReceiver == null) return;
+                        setThumbnail(bm);
+                        mImageReceiver = null;
+                    });
+                };
+                mIconCache.getImage(mImageReceiver, getBindingAdapterPosition(), item.imageUrl);
+            }else {
+                mIconView.setVisibility(View.GONE);
                 mImageReceiver = null;
-                mThumbnailBitmap = bm;
-                RoundedBitmapDrawable drawable = RoundedBitmapDrawableFactory.create(mIconView.getResources(), bm);
-                drawable.setCornerRadius(mCornerDimensionCache * bm.getHeight());
-                mIconView.setImageDrawable(drawable);
-            };
-            mIconCache.getImage(mImageReceiver, mModItem.getIconCacheTag(), mModItem.imageUrl);
-            mSourceView.setImageResource(getSourceDrawable(item.apiSource));
-            mTitle.setText(item.title);
-            mDescription.setText(item.description);
-
-            if(hasExtended()){
-                closeDetailedView();
             }
+
+            mSourceView.setImageResource(getSourceDrawable(item.apiSource));
         }
 
-        /** Display extended info/interaction about a modpack */
-        private void setStateDetailed(ModDetail detailedItem) {
-            if(detailedItem != null) {
-                setInstallEnabled(true);
-                mExtendedErrorTextView.setVisibility(View.GONE);
-                mVersionAdapter.setObjects(Arrays.asList(detailedItem.versionNames));
-                mExtendedSpinner.setAdapter(mVersionAdapter);
-            } else {
-                closeDetailedView();
-                setInstallEnabled(false);
-                mExtendedErrorTextView.setVisibility(View.VISIBLE);
-                mExtendedSpinner.setAdapter(null);
-                mVersionAdapter.setObjects(null);
+        private void setThumbnail(Bitmap bm) {
+            if(bm == null) {
+                mIconView.setImageResource(R.drawable.ic_download);
+                return;
             }
+            RoundedBitmapDrawable drawable = RoundedBitmapDrawableFactory.create(mIconView.getResources(), bm);
+            drawable.setCornerRadius(bm.getHeight() * mCornerDimensionCache);
+            mIconView.setImageDrawable(drawable);
         }
 
         private void openDetailedView() {
-            mExtendedLayout.setVisibility(View.VISIBLE);
-            mDescription.setMaxLines(99);
-
-            // We need to align to the longer section
-            int futureBottom = mDescription.getBottom() + Tools.mesureTextviewHeight(mDescription) - mDescription.getHeight();
-            ConstraintLayout.LayoutParams params = (ConstraintLayout.LayoutParams) mExtendedLayout.getLayoutParams();
-            params.topToBottom = futureBottom > mIconView.getBottom() ? R.id.mod_body_textview : R.id.mod_thumbnail_imageview;
-            mExtendedLayout.setLayoutParams(params);
+            if(mExtendedLayout != null) mExtendedLayout.setVisibility(View.VISIBLE);
+            if(mModDetail != null) setStateDetailed(mModDetail);
         }
 
-        private void closeDetailedView(){
-            mExtendedLayout.setVisibility(View.GONE);
-            mDescription.setMaxLines(3);
+        private void closeDetailedView() {
+            if(mExtendedLayout != null) mExtendedLayout.setVisibility(View.GONE);
         }
 
-        private void setDetailedStateDefault() {
-            setInstallEnabled(false);
-            mExtendedSpinner.setAdapter(mLoadingAdapter);
-            mExtendedErrorTextView.setVisibility(View.GONE);
-            openDetailedView();
-        }
-
-        private boolean hasExtended(){
+        private boolean hasExtended() {
             return mExtendedLayout != null;
         }
 
-        private boolean isExtended(){
-            return hasExtended() && mExtendedLayout.getVisibility() == View.VISIBLE;
+        private boolean isExtended() {
+            return mExtendedLayout != null && mExtendedLayout.getVisibility() == View.VISIBLE;
+        }
+
+        private void setStateDetailed(ModDetail modDetail) {
+            setState(modDetail, true);
+        }
+        private void setDetailedStateDefault() {
+            setState(null, false);
+        }
+
+        private void setState(ModDetail modDetail, boolean isReady) {
+            if(modDetail == null) {
+                mVersionAdapter.setItems(null);
+            } else {
+                mVersionAdapter.setItems(modDetail.versionNames);
+            }
+            mExtendedSpinner.setAdapter(mVersionAdapter);
+            setInstallEnabled(isReady);
+            mExtendedErrorTextView.setVisibility(isReady || modDetail != null ? View.GONE : View.VISIBLE);
         }
 
         private int getSourceDrawable(int apiSource) {
@@ -356,45 +396,40 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         @SuppressLint("NotifyDataSetChanged")
         @Override
         public void run(Future<?> myFuture) {
+            ModItem[] prevModItems = mModItems;
             SearchResult result = mModpackApi.searchMod(mSearchFilters, mPreviousResult);
-            ModItem[] resultModItems = result != null ? result.results : null;
-            if(resultModItems != null && resultModItems.length != 0 && mPreviousResult != null) {
-                ModItem[] newModItems = new ModItem[resultModItems.length + mModItems.length];
-                System.arraycopy(mModItems, 0, newModItems, 0, mModItems.length);
-                System.arraycopy(resultModItems, 0, newModItems, mModItems.length, resultModItems.length);
+            ModItem[] newModItems = result != null ? result.results : null;
+            ModItem[] resultModItems;
+            boolean lastPage;
+            if(newModItems != null && newModItems.length != 0 && prevModItems != null && mPreviousResult != null) {
+                resultModItems = new ModItem[newModItems.length + prevModItems.length];
+                System.arraycopy(prevModItems, 0, resultModItems, 0, prevModItems.length);
+                System.arraycopy(newModItems, 0, resultModItems, prevModItems.length, newModItems.length);
+                lastPage = false;
+            }else if(newModItems != null && newModItems.length != 0) {
                 resultModItems = newModItems;
+                lastPage = false;
+            }else if(newModItems != null) {
+                resultModItems = MOD_ITEMS_EMPTY;
+                lastPage = true;
+            }else if(mPreviousResult != null) {
+                resultModItems = prevModItems;
+                lastPage = true;
+            }else {
+                resultModItems = null;
+                lastPage = true;
             }
-            ModItem[] finalModItems = resultModItems;
-            Tools.runOnUiThread(() -> {
+            Tools.runOnUiThread(()->{
                 if(myFuture.isCancelled()) return;
                 mTaskInProgress = null;
-                if(finalModItems == null) {
-                    mSearchResultCallback.onSearchError(SearchResultCallback.ERROR_INTERNAL);
-                }else if(finalModItems.length == 0) {
-                    if(mPreviousResult != null) {
-                        mLastPage = true;
-                        notifyItemChanged(mModItems.length);
-                        mSearchResultCallback.onSearchFinished();
-                        return;
-                    }
-                    mSearchResultCallback.onSearchError(SearchResultCallback.ERROR_NO_RESULTS);
-                }else{
-                    mSearchResultCallback.onSearchFinished();
-                }
                 mCurrentResult = result;
-                if(finalModItems == null) {
-                    mModItems = MOD_ITEMS_EMPTY;
+                mLastPage = lastPage;
+                if(resultModItems != null) {
+                    mModItems = resultModItems;
                     notifyDataSetChanged();
-                    return;
-                }
-                if(mPreviousResult != null) {
-                    int prevLength = mModItems.length;
-                    mModItems = finalModItems;
-                    notifyItemChanged(prevLength);
-                    notifyItemRangeInserted(prevLength+1, mModItems.length);
+                    mSearchResultCallback.onSearchFinished();
                 }else {
-                    mModItems = finalModItems;
-                    notifyDataSetChanged();
+                    mSearchResultCallback.onSearchError(SearchResultCallback.ERROR_INTERNAL);
                 }
             });
         }

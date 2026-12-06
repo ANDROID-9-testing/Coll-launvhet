@@ -8,8 +8,6 @@
     android:paddingHorizontal="@dimen/fragment_padding_medium"
     >
 
-
-
     <!--
         Cosmetic layout to have a better scrolling separation
      -->
@@ -23,10 +21,7 @@
         android:paddingVertical="@dimen/padding_medium"
         android:layout_marginTop="@dimen/fragment_padding_medium"
         android:layout_marginHorizontal="@dimen/fragment_padding_medium"
-
         app:layout_constraintTop_toTopOf="parent"
-
-
         >
         <!-- Search text -->
         <EditText
@@ -53,14 +48,10 @@
             android:background="?android:attr/selectableItemBackground"
             android:minWidth="@dimen/_38sdp"
             android:src="@drawable/ic_filter"
-
             android:paddingHorizontal="@dimen/padding_medium"
-
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="@id/search_mod_edittext"
-            app:layout_constraintBottom_toBottomOf="@id/search_mod_edittext"
-
-            />
+            app:layout_constraintBottom_toBottomOf="@id/search_mod_edittext" />
 
         <ProgressBar
             android:id="@+id/search_mod_progressbar"
@@ -71,14 +62,7 @@
             android:visibility="gone"
             app:layout_constraintTop_toBottomOf="@+id/search_mod_edittext"
             tools:layout_editor_absoluteX="13dp" />
-
-
     </androidx.constraintlayout.widget.ConstraintLayout>
-
-
-
-
-
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/search_mod_list"
@@ -86,10 +70,8 @@
         android:layout_height="match_parent"
         android:paddingTop="@dimen/_15sdp"
         android:clipToPadding="false"
-
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        />
+        app:layout_constraintTop_toTopOf="parent" />
 
     <TextView
         android:id="@+id/search_mod_status_text"
@@ -101,5 +83,20 @@
         app:layout_constraintEnd_toEndOf="@+id/search_mod_list"
         app:layout_constraintStart_toStartOf="@+id/search_mod_list"
         app:layout_constraintTop_toTopOf="@+id/search_mod_list" />
+
+    <TextView
+        android:id="@+id/search_mod_vanilla_warning"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:padding="@dimen/padding_large"
+        android:textColor="@android:color/white"
+        android:textSize="@dimen/_16ssp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -673,6 +673,29 @@ public final class Tools {
         return new File(Tools.DIR_GAME_NEW);
     }
 
+    public static @Nullable String getModLoaderFromProfile(@Nullable MinecraftProfile profile) {
+        if(profile == null || profile.lastVersionId == null) return null;
+        String v = profile.lastVersionId.toLowerCase(java.util.Locale.ROOT);
+        String n = profile.name == null ? "" : profile.name.toLowerCase(java.util.Locale.ROOT);
+        if(v.contains("quilt-loader") || n.contains("quilt")) return "quilt";
+        if(v.contains("fabric-loader") || v.startsWith("fabric-") || v.contains("-fabric-") || n.contains("fabric") || v.contains("babric") || n.contains("babric")) return "fabric";
+        if(v.contains("neoforge") || n.contains("neoforge")) return "neoforge";
+        if(v.contains("forge") || n.contains("forge")) return "forge";
+        return null;
+    }
+    public static @Nullable String getMcVersionFromProfile(@Nullable MinecraftProfile profile) {
+        if(profile == null) return null;
+        String v = profile.lastVersionId;
+        if(v == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(1\\.\\d+(\\.\\d+)?|[0-9]{2}w[0-9]{2}[a-z])").matcher(v);
+        String last = null;
+        while(m.find()) last = m.group(1);
+        if(last != null) return last;
+        int idx = v.lastIndexOf('-');
+        if(idx >= 0 && idx + 1 < v.length()) return v.substring(idx + 1);
+        return v;
+    }
+
     public static void buildNotificationChannel(Context context){
         if(Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationChannel channel = new NotificationChannel(
@@ -681,7 +704,6 @@ public final class Tools {
         NotificationManagerCompat manager = NotificationManagerCompat.from(context);
         manager.createNotificationChannel(channel);
     }
-    public static void disableSplash(File dir) {
         File configDir = new File(dir, "config");
         if(FileUtils.ensureDirectorySilently(configDir)) {
             File forgeSplashFile = new File(dir, "config/splash.properties");

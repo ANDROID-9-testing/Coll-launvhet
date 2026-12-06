@@ -52,6 +52,7 @@ public class MainMenuFragment extends Fragment {
         Button mDiscordButton = view.findViewById(R.id.discord_button);
         Button mCustomControlButton = view.findViewById(R.id.custom_control_button);
         Button mInstallJarButton = view.findViewById(R.id.install_jar_button);
+        Button mDownloadModsButton = view.findViewById(R.id.download_mods_button);
         Button mShareLogsButton = view.findViewById(R.id.share_logs_button);
         Button mOpenDirectoryButton = view.findViewById(R.id.open_files_button);
 
@@ -70,6 +71,7 @@ public class MainMenuFragment extends Fragment {
             });
         } else mInstallJarButton.setOnClickListener(v -> hasNoOnlineProfileDialog(requireActivity()));
         mEditProfileButton.setOnClickListener(v -> mVersionSpinner.openProfileEditor(requireActivity()));
+        mDownloadModsButton.setOnClickListener(v -> openModDownloader());
 
         mPlayButton.setOnClickListener(v -> {
             if (Tools.hasMods("sodium") && !(LauncherPreferences.DEFAULT_PREF.getBoolean("sodium_override", false))) {
@@ -101,6 +103,29 @@ public class MainMenuFragment extends Fragment {
             Tools.swapFragment(requireActivity(), GamepadMapperFragment.class, GamepadMapperFragment.TAG, null);
             return true;
         });
+    }
+
+    private void openModDownloader() {
+        if (!hasOnlineProfile()) {
+            hasNoOnlineProfileDialog(requireActivity());
+            return;
+        }
+        String currentProfile = LauncherPreferences.DEFAULT_PREF.getString(LauncherPreferences.PREF_KEY_CURRENT_PROFILE, null);
+        LauncherProfiles.load();
+        MinecraftProfile profileObject = (currentProfile != null && LauncherProfiles.mainProfileJson != null)
+                ? LauncherProfiles.mainProfileJson.profiles.get(currentProfile) : null;
+        if (profileObject == null) profileObject = LauncherProfiles.getCurrentProfile();
+
+        String mcVersion = Tools.getMcVersionFromProfile(profileObject);
+        String modloader = Tools.getModLoaderFromProfile(profileObject);
+        String profileName = profileObject == null ? "" : profileObject.name;
+
+        Bundle args = new Bundle();
+        args.putBoolean(SearchModFragment.ARG_MODE_MOD, true);
+        args.putString(SearchModFragment.ARG_MC_VERSION, mcVersion);
+        args.putString(SearchModFragment.ARG_MODLOADER, modloader);
+        args.putString(SearchModFragment.ARG_INSTANCE_NAME, profileName);
+        Tools.swapFragment(requireActivity(), SearchModFragment.class, SearchModFragment.TAG, args);
     }
 
     private File getCurrentProfileDirectory() {

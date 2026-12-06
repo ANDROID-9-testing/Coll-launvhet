@@ -30,6 +30,11 @@ import net.kdt.pojavlaunch.progresskeeper.ProgressKeeper;
 public class SearchModFragment extends Fragment implements ModItemAdapter.SearchResultCallback {
 
     public static final String TAG = "SearchModFragment";
+    public static final String ARG_MODE_MOD = "mode_mod";
+    public static final String ARG_MC_VERSION = "mc_version";
+    public static final String ARG_MODLOADER = "modloader";
+    public static final String ARG_INSTANCE_NAME = "instance_name";
+
     private View mOverlay;
     private float mOverlayTopCache; // Padding cache reduce resource lookup
 
@@ -46,11 +51,13 @@ public class SearchModFragment extends Fragment implements ModItemAdapter.Search
     private ModItemAdapter mModItemAdapter;
     private ProgressBar mSearchProgressBar;
     private TextView mStatusTextView;
+    private TextView mVanillaWarningText;
     private ColorStateList mDefaultTextColor;
 
     private ModpackApi modpackApi;
 
     private final SearchFilters mSearchFilters;
+    private boolean mModeMod = false;
 
     public SearchModFragment(){
         super(R.layout.fragment_mod_search);
@@ -66,8 +73,16 @@ public class SearchModFragment extends Fragment implements ModItemAdapter.Search
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        Bundle args = getArguments();
+        if(args != null) {
+            mModeMod = args.getBoolean(ARG_MODE_MOD, false);
+            mSearchFilters.isModpack = !mModeMod;
+            mSearchFilters.mcVersion = args.getString(ARG_MC_VERSION);
+            mSearchFilters.modloader = args.getString(ARG_MODLOADER);
+        }
+
         // You can only access resources after attaching to current context
-        mModItemAdapter = new ModItemAdapter(getResources(), modpackApi, this);
+        mModItemAdapter = new ModItemAdapter(getResources(), modpackApi, this, !mModeMod);
         ProgressKeeper.addTaskCountListener(mModItemAdapter);
         mOverlayTopCache = getResources().getDimension(R.dimen.fragment_padding_medium);
 
@@ -77,6 +92,7 @@ public class SearchModFragment extends Fragment implements ModItemAdapter.Search
         mRecyclerview = view.findViewById(R.id.search_mod_list);
         mStatusTextView = view.findViewById(R.id.search_mod_status_text);
         mFilterButton = view.findViewById(R.id.search_mod_filter);
+        mVanillaWarningText = view.findViewById(R.id.search_mod_vanilla_warning);
 
         mDefaultTextColor = mStatusTextView.getTextColors();
 
@@ -99,6 +115,20 @@ public class SearchModFragment extends Fragment implements ModItemAdapter.Search
                    mRecyclerview.getPaddingBottom());
         });
         mFilterButton.setOnClickListener(v -> displayFilterDialog());
+
+        if(mModeMod) {
+            mSearchEditText.setHint(R.string.hint_search_mod);
+            if(mSearchFilters.modloader == null || mSearchFilters.modloader.isEmpty()) {
+                mOverlay.setVisibility(View.GONE);
+                mRecyclerview.setVisibility(View.GONE);
+                mSearchProgressBar.setVisibility(View.GONE);
+                mStatusTextView.setVisibility(View.GONE);
+                mVanillaWarningText.setVisibility(View.VISIBLE);
+                String name = args != null ? args.getString(ARG_INSTANCE_NAME, "") : "";
+                mVanillaWarningText.setText(getString(R.string.mods_vanilla_instance_warning, name == null ? "" : name));
+                return;
+            }
+        }
 
         searchMods(null);
     }
@@ -123,11 +153,11 @@ public class SearchModFragment extends Fragment implements ModItemAdapter.Search
         switch (error) {
             case ERROR_INTERNAL:
                 mStatusTextView.setTextColor(Color.RED);
-                mStatusTextView.setText(R.string.search_modpack_error);
+                mStatusTextView.setText(mModeMod ? R.string.search_mod_error : R.string.search_modpack_error);
                 break;
             case ERROR_NO_RESULTS:
                 mStatusTextView.setTextColor(mDefaultTextColor);
-                mStatusTextView.setText(R.string.search_modpack_no_result);
+                mStatusTextView.setText(mModeMod ? R.string.search_mod_no_result : R.string.search_modpack_no_result);
                 break;
         }
     }
