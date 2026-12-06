@@ -432,6 +432,7 @@
     <string name="discord_invite" translatable="false">https://discord.gg/5ptqkyZxEy</string>
     <string name="local_login_bad_username_title">Unsuitable username</string>
     <string name="local_login_bad_username_text">The username must be between 3–16 characters long, and must only contain latin letters, numbers 0–9 and underscores.</string>
+    <string name="login_online_password_hint">Password</string>
     <string name="login_error_invalid_username">Invalid account details</string>
     <string name="elyby_login_bad_account">Enter a valid Ely.by username/email and password. The username must not already exist locally.</string>
     <string name="elyby_login_failed">Ely.by login failed</string>
