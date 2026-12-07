@@ -1,13 +1,20 @@
 package net.kdt.pojavlaunch.fragments;
 
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.ImageButton;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
@@ -15,11 +22,15 @@ import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import net.kdt.pojavlaunch.PojavApplication;
 import net.kdt.pojavlaunch.R;
 import net.kdt.pojavlaunch.Tools;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -40,6 +51,11 @@ public class ModManagerFragment extends Fragment {
     private ModFileAdapter mAdapter;
     private TextView mEmptyText;
 
+    // System file picker (SAF): lets the user pick a mod jar anywhere on
+    // storage, including places file managers cannot reach (Android/data).
+    private final ActivityResultLauncher<String[]> mFilePickerLauncher =
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onModFilePicked);
+
     public ModManagerFragment() {
         super(R.layout.fragment_mod_manager);
     }
@@ -58,7 +74,55 @@ public class ModManagerFragment extends Fragment {
         recyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
         mAdapter = new ModFileAdapter();
         recyclerView.setAdapter(mAdapter);
+
+        Button addButton = view.findViewById(R.id.mod_manager_add_button);
+        addButton.setOnClickListener(v -> mFilePickerLauncher.launch(new String[]{"*/*"}));
+
         reload();
+    }
+
+    private void onModFilePicked(@Nullable Uri uri) {
+        if(uri == null) return;
+        String fileName = getDisplayName(uri);
+        if(!fileName.toLowerCase(Locale.ROOT).endsWith(".jar")) {
+            Toast.makeText(requireContext(), R.string.mod_manager_not_jar, Toast.LENGTH_LONG).show();
+            return;
+        }
+        PojavApplication.sExecutorService.execute(() -> {
+            try {
+                if(!mModsDir.exists()) mModsDir.mkdirs();
+                File outFile = new File(mModsDir, fileName);
+                try (InputStream in = requireContext().getContentResolver().openInputStream(uri);
+                     OutputStream out = new FileOutputStream(outFile)) {
+                    if(in == null) throw new IOException("Could not open selected file");
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while((read = in.read(buffer)) != -1) {
+                        out.write(buffer, 0, read);
+                    }
+                }
+                Tools.runOnUiThread(() -> {
+                    reload();
+                    Toast.makeText(requireContext(), getString(R.string.mod_manager_add_success, fileName), Toast.LENGTH_LONG).show();
+                });
+            } catch (Exception e) {
+                Tools.runOnUiThread(() -> Tools.showErrorRemote(requireContext(), R.string.mod_manager_add_failed, e));
+            }
+        });
+    }
+
+    private String getDisplayName(Uri uri) {
+        String name = null;
+        try (Cursor cursor = requireContext().getContentResolver().query(uri, null, null, null, null)) {
+            if(cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if(index >= 0) name = cursor.getString(index);
+            }
+        } catch (Exception ignored) {
+        }
+        if(name == null) name = uri.getLastPathSegment();
+        if(name == null || name.isEmpty()) name = "mod.jar";
+        return name.replaceAll("[/\\\\]", "_");
     }
 
     private void reload() {
