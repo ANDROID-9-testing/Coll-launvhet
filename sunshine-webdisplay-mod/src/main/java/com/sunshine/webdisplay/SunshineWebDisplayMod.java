@@ -4,8 +4,10 @@ import net.fabricmc.api.ModInitializer;
 import net.minecraft.block.AbstractBlock;
 import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntityType;
+import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemGroups;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
 import net.minecraft.util.Identifier;
@@ -35,5 +37,10 @@ public class SunshineWebDisplayMod implements ModInitializer {
                 Registries.ITEM,
                 Identifier.of(MOD_ID, "web_display"),
                 new BlockItem(WEB_DISPLAY_BLOCK, new Item.Settings()));
+
+        // Without this the block only exists via commands/recipes and is
+        // missing from the creative inventory entirely.
+        ItemGroupEvents.modifyEntriesEvent(ItemGroups.FUNCTIONAL)
+                .register(entries -> entries.add(WEB_DISPLAY_BLOCK));
     }
 }
