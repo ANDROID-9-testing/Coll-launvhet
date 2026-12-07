@@ -563,11 +563,25 @@ public class MinecraftDownloader {
             }else {
                 mTargetSha1 = null; // Nullify SHA1 as DownloadUtils.ensureSha1 only checks for null,
                                     // not for string validity
-                if(mTargetPath.exists()) finishWithoutDownloading();
+                if(mTargetPath.exists() && isExistingFileUsable()) finishWithoutDownloading();
                 else downloadFile();
             }
         }
         
+        private boolean isExistingFileUsable() {
+            if(!mTargetPath.isFile() || mTargetPath.length() == 0) return false;
+            if(mDownloadClass != DownloadMirror.DOWNLOAD_CLASS_LIBRARIES) return true;
+            // A library jar left behind by an interrupted download exists but
+            // is not a readable zip; treat it as missing so it is fetched
+            // again instead of failing at launch with NoClassDefFoundError
+            // for classes from that library (e.g. brigadier).
+            try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(mTargetPath)) {
+                return zip.size() > 0;
+            } catch (IOException e) {
+                return false;
+            }
+        }
+
         private void verifyFileSha1() throws Exception {
             if(mTargetPath.isFile() && mTargetPath.canRead() && Tools.compareSHA1(mTargetPath, mTargetSha1)) {
                 finishWithoutDownloading();
