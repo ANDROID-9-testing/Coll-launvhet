@@ -11,9 +11,9 @@ import com.cinemamod.mcef.listeners.MCEFCursorChangeListener;
  * WebDisplays mod calls reflectively.
  */
 public class MCEFBrowser {
-    final int bridgeId;
-    int width;
-    int height;
+    public final int bridgeId;
+    public int width;
+    public int height;
     private String url = "about:blank";
     private MCEFBrowserRenderer renderer;
     private MCEFCursorChangeListener cursorChangeListener;

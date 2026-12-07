@@ -17,7 +17,7 @@ public class MCEFBrowserRenderer {
     private int glTextureId;
     private long lastUploadedFrame = -1;
 
-    MCEFBrowserRenderer(MCEFBrowser browser) {
+    public MCEFBrowserRenderer(MCEFBrowser browser) {
         this.browser = browser;
     }
 
