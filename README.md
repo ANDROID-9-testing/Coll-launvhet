@@ -1,22 +1,15 @@
-<h1 align="center">Angel Aura Amethyst</h1>
+<h1 align="center">Sunshine Launcher</h1>
 
-<img src="https://github.com/AngelAuraMC/Amethyst-Android/blob/v3_openjdk/app_pojavlauncher/src/main/assets/amethyst.png" align="left" width="130" height="130" alt="Amethyst logo">
+<img src="app_pojavlauncher/src/main/res/mipmap-xxxhdpi/ic_launcher.png" align="left" width="130" height="130" alt="Sunshine Launcher logo">
 
-[![Android CI](https://github.com/AngelAuraMC/Amethyst-Android/workflows/Android%20CI/badge.svg)](https://github.com/AngelAuraMC/Amethyst-Android/actions)
-[![GitHub commit activity](https://img.shields.io/github/commit-activity/m/AngelAuraMC/Amethyst-Android)](https://github.com/AngelAuraMC/Amethyst-Android/actions)
-[![Crowdin](https://badges.crowdin.net/pojavlauncher/localized.svg)](https://crowdin.com/project/pojavlauncher)
-[![Discord](https://img.shields.io/discord/724163890803638273.svg?label=&logo=discord&logoColor=ffffff&color=7389D8&labelColor=6A7EC2)](https://discord.gg/5ptqkyZxEy)
+[![Android CI](https://github.com/ANDROID-9-testing/Sunshine-Launcher/actions/workflows/android.yml/badge.svg)](https://github.com/ANDROID-9-testing/Sunshine-Launcher/actions)
 
-*From [Boardwalk](https://github.com/zhuowei/Boardwalk)'s ashes and [PojavLauncher](https://github.com/PojavLauncherTeam/PojavLauncher)'s ruined reputation, here comes Amethyst!*
-
-Amethyst is a launcher that allows you to play Minecraft: Java Edition on your Android and [iOS](https://github.com/AngelAuraMC/Amethyst-iOS) devices.
-
-For more details, check out our [wiki](https://wiki.angelauramc.dev)!
+Sunshine Launcher is a free, open-source launcher for **Minecraft: Java Edition** on Android. It is a customized edition built on top of the PojavLauncher lineage of Android launchers (see the credits below), extended with a built-in modding workflow and Ely.by account support.
 
 ## Table of Contents
 
-* [Introduction](#introduction)
-* [Getting Amethyst](#getting-amethyst)
+* [Features](#features)
+* [Getting Sunshine Launcher](#getting-sunshine-launcher)
 * [Building](#building)
     * [Quick Build (Recommended)](#quick-build-recommended)
     * [Detailed Build](#detailed-build)
@@ -29,18 +22,21 @@ For more details, check out our [wiki](https://wiki.angelauramc.dev)!
 * [Credits & Dependencies](#credits--dependencies)
 * [Roadmap](#roadmap)
 
-## Introduction
+## Features
 
-* Amethyst is a Minecraft: Java Edition launcher for Android and iOS based on [Boardwalk](https://github.com/zhuowei/Boardwalk) and [PojavLauncher](https://github.com/PojavLauncherTeam/PojavLauncher)
-* This launcher can launch almost all available Minecraft versions ranging from rd-132211 to 26.3-snapshot-1.
-* Modding via Forge and Fabric are also supported.
-* This repository contains source code for Android. For iOS/iPadOS, check out [Amethyst-iOS](https://github.com/AngelAuraMC/Amethyst-iOS).
+* Run a very wide range of Java Edition versions, from the earliest classic-era builds right up to the newest snapshots, directly on your Android device.
+* Create separate instances/profiles, each with its own version, game directory, controls, and Java runtime settings.
+* Install and use the popular mod loaders — Forge, Fabric, Quilt, and NeoForge — and play modded instances with your mods folder.
+* Sign in with an **Ely.by** account (password sign-in, with session refresh/validation and automatic `authlib-injector` setup at launch), alongside the other account types the launcher already supports.
+* Browse and download mods without leaving the app: the built-in mod browser searches Modrinth and CurseForge, filtered by your instance's Minecraft version and mod loader (or any combination you pick in the filters). Required dependencies are downloaded automatically with the mod.
+* Manage installed mods per instance from the profile editor — see what is installed, enable/disable jars, and delete the ones you no longer want.
+* Touch controls, gamepad support, custom control layouts, multiple renderer options, and local/online account handling all carry over from the base launcher.
 
-## Getting Amethyst
+## Getting Sunshine Launcher
 
-You can get Amethyst via two methods:
+You can get Sunshine Launcher in two ways:
 
-1. **Releases:** Download the latest prebuilt app from [nightly.link](https://nightly.link/AngelAuraMC/Amethyst-Android/workflows/android/v3_openjdk/app-debug%20%28recommended%29.zip) or select an older version from our [automatic builds](https://github.com/AngelAuraMC/Amethyst-Android/actions).
+1. **Releases:** Download the latest `sunshine-launcher-debug.apk` from this repository's [Releases](https://github.com/ANDROID-9-testing/Sunshine-Launcher/releases) page (published as prereleases by CI), or grab an older build from the [Actions](https://github.com/ANDROID-9-testing/Sunshine-Launcher/actions) artifacts.
 2. **Build from Source:** Follow the [building instructions](#building) below.
 
 ## Building
@@ -51,18 +47,18 @@ You can get Amethyst via two methods:
 
 <summary>Preparing your build environment</summary>
 
-1. ⚠️ Because of an upstream [issue](https://github.com/android/ndk/issues/1400#issuecomment-744620270) with ndk-build, do not clone the repository into any directory whose absolute path contains spaces. Doing so on will result in a build failure.
+1. ⚠️ Because of an upstream [issue](https://github.com/android/ndk/issues/1400#issuecomment-744620270) with ndk-build, do not clone the repository into any directory whose absolute path contains spaces. Doing so will result in a build failure.
 
-2. You must have a JDK installation, [Temurin](https://adoptium.net/temurin/releases) or [OpenJDK](https://openjdk.org/install/) are recommended, and a `JAVA_HOME` system environment variable configured for compiling your builds
+2. You must have a JDK installation, [Temurin](https://adoptium.net/temurin/releases) or [OpenJDK](https://openjdk.org/install/) are recommended, and a `JAVA_HOME` system environment variable configured for compiling your builds.
 
 </details>
 
 ### Quick Build (Recommended)
 
-The easiest way to build Amethyst is to use the pre-built JREs provided by our CI.
+The easiest way to build Sunshine Launcher is to use the pre-built JREs provided by CI:
 
-1. Clone the repository: `git clone --recursive https://github.com/AngelAuraMC/Amethyst-Android.git`
-2. Build the launcher: `./gradlew :app_pojavlauncher:assembleDebug` (Use `gradlew.bat` on Windows)
+1. Clone the repository: `git clone --recursive https://github.com/ANDROID-9-testing/Sunshine-Launcher.git`
+2. Build the launcher: `./gradlew :app_pojavlauncher:assembleDebug` (use `gradlew.bat` on Windows)
 
 The built APK will be located in `app_pojavlauncher/build/outputs/apk/debug/`.
 
@@ -70,7 +66,7 @@ The built APK will be located in `app_pojavlauncher/build/outputs/apk/debug/`.
 
 If you need more control over the build process, follow these steps:
 
-1. **Java Runtime Environment (JRE):** Download the `jre8-pojav` artifact from our [CI auto builds](https://github.com/AngelAuraMC/openjdk-build-multiarch/actions), unzip and paste the contents of the downloaded zip into `app_pojavlauncher/src/main/assets/components/jre/`, create the folder if it does not exist.  This package contains pre-built JREs for all supported architectures.  If you need to build the JRE yourself, follow the instructions in the [android-openjdk-build-multiarch](https://github.com/AngelAuraMC/openjdk-build-multiarch) repository.
+1. **Java Runtime Environment (JRE):** Download the `jre8-pojav` artifact from the upstream [CI auto builds](https://github.com/AngelAuraMC/openjdk-build-multiarch/actions), unzip it, and paste the contents into `app_pojavlauncher/src/main/assets/components/jre/` (create the folder if it does not exist). This package contains pre-built JREs for all supported architectures. If you need to build the JRE yourself, follow the instructions in the [android-openjdk-build-multiarch](https://github.com/AngelAuraMC/openjdk-build-multiarch) repository.
 
 2. **LWJGL:** The build instructions for the custom LWJGL are available over the [LWJGL repository](https://github.com/AngelAuraMC/lwjgl3).
 
@@ -87,7 +83,7 @@ If you need more control over the build process, follow these steps:
 
 4. **Build GLFW stub:** `./gradlew :jre_lwjgl3glfw:build`
 
-5. **Build the launcher:** `./gradlew :app_pojavlauncher:assembleDebug` (Replace `gradlew` with `gradlew.bat` on Windows).
+5. **Build the launcher:** `./gradlew :app_pojavlauncher:assembleDebug` (replace `gradlew` with `gradlew.bat` on Windows).
 
 ## Current Status
 
@@ -108,21 +104,19 @@ If you need more control over the build process, follow these steps:
 
 ## Known Issues
 
-See our [issue tracker](https://github.com/AngelAuraMC/Amethyst-Android/issues) for a list of known issues and their current status.
+See this repository's [issue tracker](https://github.com/ANDROID-9-testing/Sunshine-Launcher/issues) for known issues and their current status.
 
 ## FAQ
 
-See our [wiki](https://wiki.angelauramc.dev/) for more information.
+For frequently asked questions, check the upstream documentation linked in the credits below, or open an issue in this repository if you cannot find an answer.
 
 ## Contributing
 
-Contributions are welcome! We welcome any type of contribution, not only code. For example, you can help improve the [wiki](https://github.com/AngelAuraMC/angelauramc.github.io/), contribute to the [translations](https://crowdin.com/project/pojavlauncher), or submit bug reports and feature requests.
-
-Any code change should be submitted as a pull request. The description should explain what the code does and give steps to execute it.
+Contributions to Sunshine Launcher are welcome — code, testing, translations, bug reports, and feature requests all help. Please open an issue first for larger changes so we can discuss the approach, then submit your work as a pull request describing what it does and how to test it.
 
 ## Support
 
-For support, please join our [Discord server](https://discord.gg/5ptqkyZxEy).
+For help with Sunshine Launcher itself, please open an issue in this repository's [issue tracker](https://github.com/ANDROID-9-testing/Sunshine-Launcher/issues) and include your device, instance version/loader, and (if relevant) your launcher log.
 
 ## License
 
@@ -153,13 +147,10 @@ Amethyst is licensed under [GNU LGPLv3](https://github.com/AngelAuraMC/Amethyst-
 
 ## Roadmap
 
-We are currently focusing on:
+Areas we want to keep improving in Sunshine Launcher:
 
-* Exploring new rendering technologies.
+* Day-to-day stability and performance across more devices.
+* The modding experience: browsing, installing, and managing mods (including dependencies) directly from the launcher.
+* Exploring newer rendering technologies.
 
-Future plans include:
-
-* Improving stability and performance.
-* Enhancing the mod installation experience.
-
-We welcome community feedback and suggestions for our roadmap.  Please feel free to open a feature request in our [issue tracker](https://github.com/AngelAuraMC/Amethyst-Android/issues).
+Suggestions are welcome — please open a feature request in this repository's [issue tracker](https://github.com/ANDROID-9-testing/Sunshine-Launcher/issues).
