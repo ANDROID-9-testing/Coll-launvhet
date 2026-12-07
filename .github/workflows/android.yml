@@ -97,14 +97,14 @@ jobs:
           name: sunshine-launcher-debug (recommended)
           path: out/sunshine-launcher-debug.*
 
-      - name: Publish prerelease
+      - name: Publish release
         uses: softprops/action-gh-release@v2
         if: github.event_name != 'pull_request'
         with:
-          tag_name: prerelease-${{ github.run_number }}
-          name: "Ely.by build prerelease #${{ github.run_number }}"
-          prerelease: true
+          tag_name: release-${{ github.run_number }}
+          name: "Sunshine Launcher #${{ github.run_number }}"
+          prerelease: false
           generate_release_notes: true
-          make_latest: false
+          make_latest: true
           files: |
             out/sunshine-launcher-debug.*
