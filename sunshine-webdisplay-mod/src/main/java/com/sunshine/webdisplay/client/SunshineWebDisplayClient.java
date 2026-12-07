@@ -9,6 +9,6 @@ public class SunshineWebDisplayClient implements ClientModInitializer {
     public void onInitializeClient() {
         BlockEntityRendererRegistry.register(
                 SunshineWebDisplayMod.WEB_DISPLAY_BE_TYPE,
-                WebDisplayBlockEntityRenderer::new);
+                context -> new WebDisplayBlockEntityRenderer());
     }
 }
