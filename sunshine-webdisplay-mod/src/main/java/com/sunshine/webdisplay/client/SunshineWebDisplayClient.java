@@ -2,12 +2,12 @@ package com.sunshine.webdisplay.client;
 
 import com.sunshine.webdisplay.SunshineWebDisplayMod;
 import net.fabricmc.api.ClientModInitializer;
-import net.minecraft.client.render.block.entity.BlockEntityRenderers;
+import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
 
 public class SunshineWebDisplayClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
-        BlockEntityRenderers.register(
+        BlockEntityRendererRegistry.register(
                 SunshineWebDisplayMod.WEB_DISPLAY_BE_TYPE,
                 WebDisplayBlockEntityRenderer::new);
     }
