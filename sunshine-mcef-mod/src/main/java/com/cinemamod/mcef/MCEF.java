@@ -36,9 +36,12 @@ public class MCEF implements ModInitializer {
     public static MCEFBrowser createBrowser(String url, boolean transparent, int width, int height) {
         int bridgeId = BridgeClient.createBrowser(width, height);
         MCEFBrowser browser = new MCEFBrowser(bridgeId, width, height);
-        if (url != null && !url.isEmpty()) {
-            browser.loadURL(url);
-        }
+        // First power-on preset: screens that have no URL set yet (newly
+        // placed screen) open YouTube instead of staying blank. URLs the
+        // user configured later are passed through unchanged on recreate.
+        String initialUrl = (url == null || url.isBlank() || url.equals("about:blank"))
+                ? "https://www.youtube.com" : url;
+        browser.loadURL(initialUrl);
         return browser;
     }
 

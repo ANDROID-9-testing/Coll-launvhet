@@ -11,6 +11,7 @@ import net.minecraft.util.math.BlockPos;
  */
 public class WebDisplayBlockEntity extends BlockEntity {
     public static final String[] PRESET_URLS = {
+            "https://www.youtube.com",
             "https://example.com",
             "https://www.minecraft.net",
             "https://www.google.com"
