@@ -1,0 +1,319 @@
+package net.kdt.pojavlaunch.webview;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Host-side bridge that lets in-game mods drive a real Android System
+ * WebView instead of a Chromium/CEF browser (MCEF).
+ *
+ * <p>Sunshine Launcher runs the game JVM in this app's process, so the
+ * companion stub mod ({@code com.cinemamod.mcef} API-compatible jar in
+ * {@code sunshine-mcef-mod}) reaches this class reflectively, forwards
+ * load/mouse/keyboard events to off-screen WebViews owned here on the
+ * Android main thread, and reads back captured ARGB pixels to upload
+ * into its GL texture. No CEF runtime is ever downloaded.
+ *
+ * <p>First experimental version: one WebView per browser, capture at
+ * roughly 5 fps, touch-based mouse emulation, subset key mapping.
+ */
+public final class WebDisplayBridge {
+    private static final String TAG = "WebDisplayBridge";
+    private static final long CAPTURE_INTERVAL_MS = 200;
+
+    private static Context sContext;
+    private static Handler sHandler;
+    private static final Map<Integer, BrowserHandle> sBrowsers = new HashMap<>();
+    private static int sNextId = 1;
+    private static boolean sCaptureScheduled = false;
+
+    private static class BrowserHandle {
+        WebView webView;
+        int width;
+        int height;
+        Bitmap bitmap;
+        Canvas canvas;
+        volatile int[] pixels;
+        volatile long frameVersion;
+        long downTime;
+    }
+
+    private WebDisplayBridge() {
+    }
+
+    public static synchronized void init(Context context) {
+        if (sContext == null) {
+            sContext = context.getApplicationContext();
+            sHandler = new Handler(Looper.getMainLooper());
+        }
+    }
+
+    public static boolean isAvailable() {
+        return sContext != null;
+    }
+
+    public static int createBrowser(int width, int height) {
+        if (sContext == null || width <= 0 || height <= 0) return -1;
+        final BrowserHandle handle = new BrowserHandle();
+        handle.width = width;
+        handle.height = height;
+        handle.pixels = new int[width * height];
+        final int id;
+        synchronized (WebDisplayBridge.class) {
+            id = sNextId++;
+            sBrowsers.put(id, handle);
+        }
+        final CountDownLatch latch = new CountDownLatch(1);
+        sHandler.post(() -> {
+            try {
+                handle.webView = createWebView(width, height);
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed to create WebView", t);
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await(10, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (handle.webView == null) {
+            synchronized (WebDisplayBridge.class) {
+                sBrowsers.remove(id);
+            }
+            return -1;
+        }
+        scheduleCaptureLoop();
+        return id;
+    }
+
+    public static void loadUrl(int id, String url) {
+        BrowserHandle handle = getHandle(id);
+        if (handle == null || url == null) return;
+        sHandler.post(() -> {
+            if (handle.webView != null) handle.webView.loadUrl(url);
+        });
+    }
+
+    public static void destroyBrowser(int id) {
+        final BrowserHandle handle;
+        synchronized (WebDisplayBridge.class) {
+            handle = sBrowsers.remove(id);
+        }
+        if (handle == null) return;
+        sHandler.post(() -> {
+            if (handle.webView != null) {
+                handle.webView.onPause();
+                handle.webView.destroy();
+                handle.webView = null;
+            }
+        });
+    }
+
+    public static void resizeBrowser(int id, int width, int height) {
+        BrowserHandle handle = getHandle(id);
+        if (handle == null || width <= 0 || height <= 0) return;
+        handle.width = width;
+        handle.height = height;
+        handle.pixels = new int[width * height];
+        handle.bitmap = null;
+        handle.canvas = null;
+        sHandler.post(() -> {
+            if (handle.webView != null) layoutWebView(handle.webView, width, height);
+        });
+    }
+
+    public static int[] getPixels(int id) {
+        BrowserHandle handle = getHandle(id);
+        return handle != null ? handle.pixels : null;
+    }
+
+    public static long getFrameVersion(int id) {
+        BrowserHandle handle = getHandle(id);
+        return handle != null ? handle.frameVersion : 0;
+    }
+
+    public static void dispatchMouseMove(int id, int x, int y) {
+        BrowserHandle handle = getHandle(id);
+        if (handle == null) return;
+        sHandler.post(() -> dispatchTouch(handle, MotionEvent.ACTION_MOVE, x, y, handle.downTime));
+    }
+
+    public static void dispatchMousePress(int id, int x, int y, int button) {
+        BrowserHandle handle = getHandle(id);
+        if (handle == null) return;
+        sHandler.post(() -> {
+            handle.downTime = SystemClock.uptimeMillis();
+            dispatchTouch(handle, MotionEvent.ACTION_DOWN, x, y, handle.downTime);
+        });
+    }
+
+    public static void dispatchMouseRelease(int id, int x, int y, int button) {
+        BrowserHandle handle = getHandle(id);
+        if (handle == null) return;
+        sHandler.post(() -> dispatchTouch(handle, MotionEvent.ACTION_UP, x, y, handle.downTime));
+    }
+
+    public static void dispatchMouseWheel(int id, int x, int y, double deltaY) {
+        BrowserHandle handle = getHandle(id);
+        if (handle == null || Build.VERSION.SDK_INT < 23) return;
+        sHandler.post(() -> {
+            if (handle.webView == null) return;
+            long now = SystemClock.uptimeMillis();
+            MotionEvent event = MotionEvent.obtain(now, now, MotionEvent.ACTION_SCROLL, x, y, 0);
+            event.setSource(InputDevice.SOURCE_MOUSE);
+            event.setAxisValue(MotionEvent.AXIS_VSCROLL, (float) deltaY);
+            handle.webView.dispatchGenericMotionEvent(event);
+            event.recycle();
+        });
+    }
+
+    public static void dispatchKeyPress(int id, int vkKeyCode, int scanCode, int modifiers) {
+        dispatchKey(id, vkKeyCode, KeyEvent.ACTION_DOWN);
+    }
+
+    public static void dispatchKeyRelease(int id, int vkKeyCode, int scanCode, int modifiers) {
+        dispatchKey(id, vkKeyCode, KeyEvent.ACTION_UP);
+    }
+
+    public static void dispatchKeyTyped(int id, char character) {
+        BrowserHandle handle = getHandle(id);
+        if (handle == null) return;
+        sHandler.post(() -> {
+            if (handle.webView == null) return;
+            long now = SystemClock.uptimeMillis();
+            KeyEvent event = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_UNKNOWN, 0, character);
+            handle.webView.dispatchKeyEvent(event);
+        });
+    }
+
+    private static void dispatchKey(int id, int vkKeyCode, int action) {
+        BrowserHandle handle = getHandle(id);
+        if (handle == null) return;
+        int androidKeyCode = vkToAndroidKeyCode(vkKeyCode);
+        sHandler.post(() -> {
+            if (handle.webView == null) return;
+            long now = SystemClock.uptimeMillis();
+            KeyEvent event = new KeyEvent(now, now, action, androidKeyCode, 0, 0,
+                    -1, 0, 0, InputDevice.SOURCE_KEYBOARD);
+            handle.webView.dispatchKeyEvent(event);
+        });
+    }
+
+    /** Best-effort subset mapping from Windows VK codes (what MCEF sends) to Android key codes. */
+    private static int vkToAndroidKeyCode(int vk) {
+        if (vk >= 'A' && vk <= 'Z') return vk - 36; // KEYCODE_A = 29
+        if (vk >= '0' && vk <= '9') return vk - 41; // KEYCODE_0 = 7
+        switch (vk) {
+            case 8: return KeyEvent.KEYCODE_DEL;
+            case 9: return KeyEvent.KEYCODE_TAB;
+            case 13: return KeyEvent.KEYCODE_ENTER;
+            case 27: return KeyEvent.KEYCODE_ESCAPE;
+            case 32: return KeyEvent.KEYCODE_SPACE;
+            case 37: return KeyEvent.KEYCODE_DPAD_LEFT;
+            case 38: return KeyEvent.KEYCODE_DPAD_UP;
+            case 39: return KeyEvent.KEYCODE_DPAD_RIGHT;
+            case 40: return KeyEvent.KEYCODE_DPAD_DOWN;
+            case 46: return KeyEvent.KEYCODE_FORWARD_DEL;
+            case 36: return KeyEvent.KEYCODE_MOVE_HOME;
+            case 35: return KeyEvent.KEYCODE_MOVE_END;
+            case 33: return KeyEvent.KEYCODE_PAGE_UP;
+            case 34: return KeyEvent.KEYCODE_PAGE_DOWN;
+            default: return KeyEvent.KEYCODE_UNKNOWN;
+        }
+    }
+
+    private static BrowserHandle getHandle(int id) {
+        synchronized (WebDisplayBridge.class) {
+            return sBrowsers.get(id);
+        }
+    }
+
+    private static WebView createWebView(int width, int height) {
+        WebView webView = new WebView(sContext);
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setLoadsImagesAutomatically(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        webView.setFocusable(true);
+        webView.setFocusableInTouchMode(true);
+        layoutWebView(webView, width, height);
+        webView.resumeTimers();
+        return webView;
+    }
+
+    private static void layoutWebView(WebView webView, int width, int height) {
+        int widthSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.AT_MOST);
+        int heightSpec = View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST);
+        webView.measure(widthSpec, heightSpec);
+        webView.layout(0, 0, width, height);
+    }
+
+    private static void dispatchTouch(BrowserHandle handle, int action, int x, int y, long downTime) {
+        if (handle.webView == null) return;
+        long now = SystemClock.uptimeMillis();
+        MotionEvent event = MotionEvent.obtain(downTime != 0 ? downTime : now, now, action, x, y, 0);
+        event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        handle.webView.dispatchTouchEvent(event);
+        event.recycle();
+    }
+
+    private static void scheduleCaptureLoop() {
+        synchronized (WebDisplayBridge.class) {
+            if (sCaptureScheduled) return;
+            sCaptureScheduled = true;
+        }
+        sHandler.postDelayed(WebDisplayBridge::captureAllOnMainThread, CAPTURE_INTERVAL_MS);
+    }
+
+    private static void captureAllOnMainThread() {
+        List<BrowserHandle> handles;
+        synchronized (WebDisplayBridge.class) {
+            handles = new ArrayList<>(sBrowsers.values());
+        }
+        for (BrowserHandle handle : handles) {
+            try {
+                if (handle.webView == null) continue;
+                if (handle.bitmap == null || handle.bitmap.getWidth() != handle.width || handle.bitmap.getHeight() != handle.height) {
+                    handle.bitmap = Bitmap.createBitmap(handle.width, handle.height, Bitmap.Config.ARGB_8888);
+                    handle.canvas = new Canvas(handle.bitmap);
+                }
+                handle.webView.draw(handle.canvas);
+                int[] pixels = new int[handle.width * handle.height];
+                handle.bitmap.getPixels(pixels, 0, handle.width, 0, 0, handle.width, handle.height);
+                handle.pixels = pixels;
+                handle.frameVersion++;
+            } catch (Throwable t) {
+                Log.w(TAG, "WebView capture failed", t);
+            }
+        }
+        synchronized (WebDisplayBridge.class) {
+            if (!sBrowsers.isEmpty()) {
+                sHandler.postDelayed(WebDisplayBridge::captureAllOnMainThread, CAPTURE_INTERVAL_MS);
+            } else {
+                sCaptureScheduled = false;
+            }
+        }
+    }
+}

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "mcef",
+  "version": "2.2.0",
+  "name": "MCEF (Sunshine WebView)",
+  "description": "API-compatible MCEF replacement for Android: browsers are rendered by the built-in Android System WebView via Sunshine Launcher instead of a downloaded Chromium/CEF runtime. Drop-in for WebDisplays on Sunshine Launcher.",
+  "authors": [
+    "Sunshine Launcher"
+  ],
+  "license": "LGPL-3.0-only",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.cinemamod.mcef.MCEF"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16",
+    "minecraft": "~1.21.1",
+    "java": ">=21"
+  }
+}
