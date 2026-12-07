@@ -41,8 +41,14 @@ jobs:
           branch: buildjre8
           name: jre8-pojav
 
-      # JRE17 remains a downloadable runtime (its upstream CI artifacts expired);
-      # the in-app download URL for it is fixed in NewJREUtil.getJreSource.
+      # Bundled Java 17 (arm64): upstream CI artifacts have expired, so bundle
+      # the arm64 release tarball as a single-arch internal runtime (other
+      # arches fall back to the in-app External-17 download).
+      - name: Get JRE 17 (bundled, arm64)
+        run: |
+          mkdir -p app_pojavlauncher/src/main/assets/components/jre-new
+          curl -L -o app_pojavlauncher/src/main/assets/components/jre-new/bin-arm64.tar.xz "https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download/jre17-android-arm64.tar.xz"
+          echo "17-arm64" > app_pojavlauncher/src/main/assets/components/jre-new/version
 
       # Bundled Java 21 (arm64): upstream CI artifacts have expired, so bundle
       # the arm64 release tarball as a single-arch internal runtime. Other
