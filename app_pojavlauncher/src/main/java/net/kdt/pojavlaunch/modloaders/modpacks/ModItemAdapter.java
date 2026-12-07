@@ -298,7 +298,7 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             });
         }
 
-        private static String sanitizeModFileName(String rawName) {
+        private String sanitizeModFileName(String rawName) {
             String fileName = rawName.replaceAll("[^a-zA-Z0-9._-]", "_");
             if(!fileName.toLowerCase(java.util.Locale.ROOT).endsWith(".jar")) fileName += ".jar";
             return fileName;
