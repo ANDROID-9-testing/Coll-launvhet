@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "sunshine_webdisplay:block/web_display"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "sunshine_webdisplay",
+  "version": "${version}",
+  "name": "Sunshine WebDisplay",
+  "description": "Shows web pages on an in-game display block using the built-in Android System WebView instead of a heavy Chromium (MCEF/CEF) runtime. Android/Sunshine Launcher only; no-ops on desktop.",
+  "authors": [
+    "Sunshine Launcher"
+  ],
+  "license": "LGPL-3.0-only",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.sunshine.webdisplay.SunshineWebDisplayMod"
+    ],
+    "client": [
+      "com.sunshine.webdisplay.client.SunshineWebDisplayClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16",
+    "minecraft": "~1.21.1",
+    "java": ">=21"
+  }
+}
