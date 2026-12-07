@@ -5,6 +5,7 @@ import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.block.entity.BlockEntityRenderDispatcher;
 import net.minecraft.client.render.block.entity.BlockEntityRenderer;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.Identifier;
@@ -15,6 +16,10 @@ import net.minecraft.util.Identifier;
  * only the dark block model is visible.
  */
 public class WebDisplayBlockEntityRenderer implements BlockEntityRenderer<WebDisplayBlockEntity> {
+
+    public WebDisplayBlockEntityRenderer(BlockEntityRenderDispatcher dispatcher) {
+        // Dispatcher not needed for this simple textured quad renderer.
+    }
 
     @Override
     public void render(WebDisplayBlockEntity entity, float tickDelta, MatrixStack matrices,

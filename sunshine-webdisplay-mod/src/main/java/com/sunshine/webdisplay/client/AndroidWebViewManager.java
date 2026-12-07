@@ -71,7 +71,7 @@ public final class AndroidWebViewManager {
             Identifier id = TEXTURE_IDS.get(url);
             if (id == null) {
                 id = Identifier.of("sunshine_webdisplay", "web/" + Integer.toHexString(url.hashCode()));
-                NativeImage image = NativeImage.of(WIDTH, HEIGHT, true);
+                NativeImage image = new NativeImage(WIDTH, HEIGHT, true);
                 NativeImageBackedTexture texture = new NativeImageBackedTexture(image);
                 MinecraftClient.getInstance().getTextureManager().registerTexture(id, texture);
                 TEXTURE_IDS.put(url, id);
@@ -101,7 +101,7 @@ public final class AndroidWebViewManager {
                 int r = (argb >>> 16) & 0xFF;
                 int g = (argb >>> 8) & 0xFF;
                 int b = argb & 0xFF;
-                image.setPixelColor(x, y, (a << 24) | (b << 16) | (g << 8) | r);
+                image.setColor(x, y, (a << 24) | (b << 16) | (g << 8) | r);
             }
         }
         texture.upload();
