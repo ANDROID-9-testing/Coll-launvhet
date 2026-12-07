@@ -115,7 +115,7 @@ public final class BridgeClient {
 
     // ---------- browser lifecycle ----------
 
-    static int createBrowser(int width, int height) {
+    public static int createBrowser(int width, int height) {
         if (!isAvailable() || width <= 0 || height <= 0) return -1;
         final BrowserState state = new BrowserState();
         state.width = width;
@@ -183,7 +183,7 @@ public final class BridgeClient {
         viewClass.getMethod("layout", int.class, int.class, int.class, int.class).invoke(webView, 0, 0, width, height);
     }
 
-    static void loadUrl(int id, String url) {
+    public static void loadUrl(int id, String url) {
         BrowserState state = getState(id);
         if (state == null || url == null) return;
         try {
@@ -202,7 +202,7 @@ public final class BridgeClient {
         }
     }
 
-    static void destroyBrowser(int id) {
+    public static void destroyBrowser(int id) {
         BrowserState state;
         synchronized (BROWSERS) {
             state = BROWSERS.remove(id);
@@ -223,7 +223,7 @@ public final class BridgeClient {
         }
     }
 
-    static void resizeBrowser(int id, int width, int height) {
+    public static void resizeBrowser(int id, int width, int height) {
         BrowserState state = getState(id);
         if (state == null || width <= 0 || height <= 0) return;
         state.width = width;
@@ -242,12 +242,12 @@ public final class BridgeClient {
         }
     }
 
-    static int[] getPixels(int id) {
+    public static int[] getPixels(int id) {
         BrowserState state = getState(id);
         return state != null ? state.pixels : null;
     }
 
-    static long getFrameVersion(int id) {
+    public static long getFrameVersion(int id) {
         BrowserState state = getState(id);
         return state != null ? state.frameVersion : 0;
     }
@@ -260,13 +260,13 @@ public final class BridgeClient {
 
     // ---------- events ----------
 
-    static void dispatchMouseMove(int id, int x, int y) {
+    public static void dispatchMouseMove(int id, int x, int y) {
         BrowserState state = getState(id);
         if (state == null) return;
         postEvent(state, () -> dispatchTouch(state, 2, x, y, state.downTime)); // ACTION_MOVE = 2
     }
 
-    static void dispatchMousePress(int id, int x, int y, int button) {
+    public static void dispatchMousePress(int id, int x, int y, int button) {
         BrowserState state = getState(id);
         if (state == null) return;
         postEvent(state, () -> {
@@ -275,13 +275,13 @@ public final class BridgeClient {
         });
     }
 
-    static void dispatchMouseRelease(int id, int x, int y, int button) {
+    public static void dispatchMouseRelease(int id, int x, int y, int button) {
         BrowserState state = getState(id);
         if (state == null) return;
         postEvent(state, () -> dispatchTouch(state, 1, x, y, state.downTime)); // ACTION_UP = 1
     }
 
-    static void dispatchMouseWheel(int id, int x, int y, double deltaY) {
+    public static void dispatchMouseWheel(int id, int x, int y, double deltaY) {
         BrowserState state = getState(id);
         if (state == null) return;
         postEvent(state, () -> {
@@ -304,11 +304,11 @@ public final class BridgeClient {
         });
     }
 
-    static void dispatchKeyPress(int id, int vkKeyCode, int scanCode, int modifiers) {
+    public static void dispatchKeyPress(int id, int vkKeyCode, int scanCode, int modifiers) {
         dispatchKey(id, vkKeyCode, 0); // ACTION_DOWN
     }
 
-    static void dispatchKeyRelease(int id, int vkKeyCode, int scanCode, int modifiers) {
+    public static void dispatchKeyRelease(int id, int vkKeyCode, int scanCode, int modifiers) {
         dispatchKey(id, vkKeyCode, 1); // ACTION_UP
     }
 
@@ -330,7 +330,7 @@ public final class BridgeClient {
         });
     }
 
-    static void dispatchKeyTyped(int id, char character) {
+    public static void dispatchKeyTyped(int id, char character) {
         BrowserState state = getState(id);
         if (state == null) return;
         postEvent(state, () -> {
