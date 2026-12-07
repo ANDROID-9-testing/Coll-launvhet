@@ -1,5 +1,7 @@
-package com.cinemamod.mcef.browser;
+package com.cinemamod.mcef;
 
+import com.cinemamod.mcef.browser.BridgeClient;
+import com.cinemamod.mcef.browser.MCEFBrowserRenderer;
 import com.cinemamod.mcef.listeners.MCEFCursorChangeListener;
 
 /**
@@ -90,6 +92,15 @@ public class MCEFBrowser {
 
     public int getHeight() {
         return height;
+    }
+
+    /**
+     * Paint callback invoked by the renderer after uploading a captured
+     * WebView frame into the GL texture. WebDisplays mixes into this method
+     * (PixelStoreResetMixin) to reset GL pixel-store parameters after paint,
+     * so it must exist with this exact name/signature.
+     */
+    public void onPaint() {
     }
 
     public MCEFBrowserRenderer getRenderer() {

@@ -111,7 +111,11 @@ public final class WebDisplayBridge {
         BrowserHandle handle = getHandle(id);
         if (handle == null || url == null) return;
         sHandler.post(() -> {
-            if (handle.webView != null) handle.webView.loadUrl(url);
+            if (handle.webView != null) {
+                handle.webView.onResume();
+                handle.webView.resumeTimers();
+                handle.webView.loadUrl(url);
+            }
         });
     }
 
@@ -263,6 +267,9 @@ public final class WebDisplayBridge {
         settings.setMediaPlaybackRequiresUserGesture(false);
         webView.setFocusable(true);
         webView.setFocusableInTouchMode(true);
+        // Off-screen WebViews often capture as black with hardware
+        // acceleration; a software layer makes draw() to a bitmap reliable.
+        webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         layoutWebView(webView, width, height);
         webView.resumeTimers();
         return webView;
@@ -308,6 +315,9 @@ public final class WebDisplayBridge {
                 int[] pixels = new int[handle.width * handle.height];
                 handle.bitmap.getPixels(pixels, 0, handle.width, 0, 0, handle.width, handle.height);
                 handle.pixels = pixels;
+                if (handle.frameVersion == 0) {
+                    Log.i(TAG, "Captured first WebView frame " + handle.width + "x" + handle.height);
+                }
                 handle.frameVersion++;
             } catch (Throwable t) {
                 Log.w(TAG, "WebView capture failed", t);
