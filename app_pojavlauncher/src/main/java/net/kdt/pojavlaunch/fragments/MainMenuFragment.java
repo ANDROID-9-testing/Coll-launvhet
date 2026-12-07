@@ -71,7 +71,9 @@ public class MainMenuFragment extends Fragment {
             });
         } else mInstallJarButton.setOnClickListener(v -> hasNoOnlineProfileDialog(requireActivity()));
         mEditProfileButton.setOnClickListener(v -> mVersionSpinner.openProfileEditor(requireActivity()));
-        mDownloadModsButton.setOnClickListener(v -> openModDownloader());
+        // Null-guarded: layout variants (e.g. landscape) may not all contain
+        // every button; a missing optional button must never crash the menu.
+        if(mDownloadModsButton != null) mDownloadModsButton.setOnClickListener(v -> openModDownloader());
 
         mPlayButton.setOnClickListener(v -> {
             if (Tools.hasMods("sodium") && !(LauncherPreferences.DEFAULT_PREF.getBoolean("sodium_override", false))) {
