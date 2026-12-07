@@ -479,8 +479,40 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                 mVersionAdapter.setObjects(java.util.Arrays.asList(modDetail.versionNames));
             }
             mExtendedSpinner.setAdapter(mVersionAdapter);
+            if(modDetail != null) {
+                // Preselect the file that matches this instance (from the active
+                // search filters, which default to the instance version/loader in
+                // mod mode) instead of always the first/newest version offered.
+                int bestIndex = pickBestVersionIndex(modDetail);
+                if(bestIndex >= 0) mExtendedSpinner.setSelection(bestIndex);
+            }
             setInstallEnabled(isReady);
             mExtendedErrorTextView.setVisibility(isReady || modDetail != null ? View.GONE : View.VISIBLE);
+        }
+
+        /** Index of the version best matching the active filters (exact MC version wins, then name matches). */
+        private int pickBestVersionIndex(ModDetail modDetail) {
+            if(modDetail.versionNames == null || modDetail.versionNames.length == 0) return -1;
+            String wantedMc = mSearchFilters != null ? mSearchFilters.mcVersion : null;
+            String wantedLoader = mSearchFilters != null ? mSearchFilters.modloader : null;
+            int best = 0, bestScore = -1;
+            for(int i = 0; i < modDetail.versionNames.length; i++) {
+                int score = 0;
+                String mc = (modDetail.mcVersionNames != null && i < modDetail.mcVersionNames.length)
+                        ? modDetail.mcVersionNames[i] : null;
+                String name = modDetail.versionNames[i];
+                if(wantedMc != null) {
+                    if(wantedMc.equals(mc)) score += 4;
+                    if(name != null && name.contains(wantedMc)) score += 2;
+                }
+                if(wantedLoader != null && name != null
+                        && name.toLowerCase(java.util.Locale.ROOT).contains(wantedLoader.toLowerCase(java.util.Locale.ROOT))) score += 1;
+                if(score > bestScore) {
+                    bestScore = score;
+                    best = i;
+                }
+            }
+            return best;
         }
 
         private int getSourceDrawable(int apiSource) {
