@@ -182,7 +182,12 @@ public final class WebDisplayBridge {
             long now = SystemClock.uptimeMillis();
             MotionEvent event = MotionEvent.obtain(now, now, MotionEvent.ACTION_SCROLL, x, y, 0);
             event.setSource(InputDevice.SOURCE_MOUSE);
-            event.setAxisValue(MotionEvent.AXIS_VSCROLL, (float) deltaY);
+            try {
+                // MotionEvent.setAxisValue is a hidden (@SystemApi) method, hence reflection.
+                MotionEvent.class.getMethod("setAxisValue", int.class, float.class)
+                        .invoke(event, MotionEvent.AXIS_VSCROLL, (float) deltaY);
+            } catch (Exception ignored) {
+            }
             handle.webView.dispatchGenericMotionEvent(event);
             event.recycle();
         });
