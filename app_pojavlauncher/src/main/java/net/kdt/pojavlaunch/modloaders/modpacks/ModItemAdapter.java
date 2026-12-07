@@ -1,0 +1,597 @@
+package net.kdt.pojavlaunch.modloaders.modpacks;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewStub;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.constraintlayout.widget.ConstraintLayout;
+import androidx.core.graphics.drawable.RoundedBitmapDrawable;
+import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.kdt.SimpleArrayAdapter;
+import com.kdt.mcgui.ProgressLayout;
+
+import net.kdt.pojavlaunch.PojavApplication;
+import net.kdt.pojavlaunch.R;
+import net.kdt.pojavlaunch.Tools;
+import net.kdt.pojavlaunch.modloaders.modpacks.api.ModpackApi;
+import net.kdt.pojavlaunch.modloaders.modpacks.imagecache.ImageReceiver;
+import net.kdt.pojavlaunch.modloaders.modpacks.imagecache.ModIconCache;
+import net.kdt.pojavlaunch.modloaders.modpacks.models.Constants;
+import net.kdt.pojavlaunch.modloaders.modpacks.models.ModDetail;
+import net.kdt.pojavlaunch.modloaders.modpacks.models.ModItem;
+import net.kdt.pojavlaunch.modloaders.modpacks.models.SearchFilters;
+import net.kdt.pojavlaunch.modloaders.modpacks.models.SearchResult;
+import net.kdt.pojavlaunch.prefs.LauncherPreferences;
+import net.kdt.pojavlaunch.progresskeeper.TaskCountListener;
+import net.kdt.pojavlaunch.utils.DownloadUtils;
+import net.kdt.pojavlaunch.value.launcherprofiles.LauncherProfiles;
+import net.kdt.pojavlaunch.value.launcherprofiles.MinecraftProfile;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.Future;
+
+public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> implements TaskCountListener {
+    private static final ModItem[] MOD_ITEMS_EMPTY = new ModItem[0];
+    private static final int VIEW_TYPE_MOD_ITEM = 0;
+    private static final int VIEW_TYPE_LOADING = 1;
+
+    /* Used when versions haven't loaded yet, default text to reduce layout shifting */
+    private final SimpleArrayAdapter<String> mLoadingAdapter = new SimpleArrayAdapter<>(Collections.singletonList("Loading"));
+    /* This my seem horribly inefficient but it is in fact the most efficient way without effectively writing a weak collection from scratch */
+    private final Set<ViewHolder> mViewHolderSet = Collections.newSetFromMap(new WeakHashMap<>());
+    private final ModIconCache mIconCache = new ModIconCache();
+    private final SearchResultCallback mSearchResultCallback;
+    private ModItem[] mModItems;
+    private final ModpackApi mModpackApi;
+
+    /* Cache for ever so slightly rounding the image for the corner not to stick out of the layout */
+    private final float mCornerDimensionCache;
+
+    private Future<?> mTaskInProgress;
+    private SearchFilters mSearchFilters;
+    private SearchResult mCurrentResult;
+    private boolean mLastPage;
+    private boolean mTasksRunning;
+    private final boolean mModpackMode;
+
+
+    public ModItemAdapter(Resources resources, ModpackApi api, SearchResultCallback callback) {
+        this(resources, api, callback, true);
+    }
+
+    public ModItemAdapter(Resources resources, ModpackApi api, SearchResultCallback callback, boolean modpackMode) {
+        mCornerDimensionCache = resources.getDimension(R.dimen._1sdp) / 250;
+        mModpackApi = api;
+        mModItems = new ModItem[]{};
+        mSearchResultCallback = callback;
+        mModpackMode = modpackMode;
+    }
+
+    public void performSearchQuery(SearchFilters searchFilters) {
+        if(mTaskInProgress != null) {
+            mTaskInProgress.cancel(true);
+            mTaskInProgress = null;
+        }
+        this.mSearchFilters = searchFilters;
+        this.mLastPage = false;
+        // Snapshot the filters: the caller mutates the shared instance for the
+        // next search while this task may still be reading it in the background.
+        mTaskInProgress = new SelfReferencingFuture(new SearchApiTask(mSearchFilters.copy(), null))
+                .startOnExecutor(PojavApplication.sExecutorService);
+    }
+
+    @NonNull
+    @Override
+    public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup viewGroup, int viewType) {
+        LayoutInflater layoutInflater = LayoutInflater.from(viewGroup.getContext());
+        View view;
+        switch (viewType) {
+            case VIEW_TYPE_MOD_ITEM:
+                // Create a new view, which defines the UI of the list item
+                view = layoutInflater.inflate(R.layout.view_mod, viewGroup, false);
+                return new ViewHolder(view);
+            case VIEW_TYPE_LOADING:
+                // Create a new view, which is actually just the progress bar
+                view = layoutInflater.inflate(R.layout.view_loading, viewGroup, false);
+                return new LoadingViewHolder(view);
+            default:
+                throw new RuntimeException("Unimplemented view type!");
+        }
+    }
+
+    @Override
+    public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+        switch (getItemViewType(position)) {
+            case VIEW_TYPE_MOD_ITEM:
+                ((ModItemAdapter.ViewHolder)holder).setStateLimited(mModItems[position]);
+                break;
+            case VIEW_TYPE_LOADING:
+                loadMoreResults();
+                break;
+            default:
+                throw new RuntimeException("Unimplemented view type!");
+        }
+    }
+
+    @Override
+    public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {
+        super.onViewRecycled(holder);
+        if(holder instanceof ViewHolder) {
+            ((ViewHolder) holder).clearThumbnail();
+        }
+    }
+
+    @Override
+    public int getItemCount() {
+        if(mLastPage || mModItems.length == 0) return mModItems.length;
+        return mModItems.length+1;
+    }
+
+    private void loadMoreResults() {
+        if(mTaskInProgress != null) return;
+        mTaskInProgress = new SelfReferencingFuture(new SearchApiTask(mSearchFilters.copy(), mCurrentResult))
+                .startOnExecutor(PojavApplication.sExecutorService);
+    }
+
+    @Override
+    public int getItemViewType(int position) {
+        if(position < mModItems.length) return VIEW_TYPE_MOD_ITEM;
+        return VIEW_TYPE_LOADING;
+    }
+
+    @Override
+    public void onUpdateTaskCount(int taskCount) {
+        Tools.runOnUiThread(()->{
+            mTasksRunning = taskCount != 0;
+            for(ViewHolder viewHolder : mViewHolderSet) {
+                viewHolder.updateInstallButtonState();
+            }
+        });
+    }
+
+
+    /**
+     * Basic viewholder with expension capabilities
+     */
+    public class ViewHolder extends RecyclerView.ViewHolder {
+
+        private ModDetail mModDetail = null;
+        private ModItem mModItem = null;
+        private final TextView mTitle, mDescription;
+        private final ImageView mIconView, mSourceView;
+        private View mExtendedLayout;
+        private Spinner mExtendedSpinner;
+        private Button mExtendedButton;
+        private TextView mExtendedErrorTextView;
+        private Future<?> mExtensionFuture;
+        private Bitmap mThumbnailBitmap;
+        private ImageReceiver mImageReceiver;
+        private boolean mInstallEnabled;
+
+        /* Used to display available versions of the mod(pack) */
+        private final SimpleArrayAdapter<String> mVersionAdapter = new SimpleArrayAdapter<>(null);
+
+        public ViewHolder(View view) {
+            super(view);
+            mViewHolderSet.add(this);
+            view.setOnClickListener(v -> {
+                if(!hasExtended()){
+                    // Inflate the ViewStub
+                    mExtendedLayout = ((ViewStub)v.findViewById(R.id.mod_limited_state_stub)).inflate();
+                    mExtendedButton = mExtendedLayout.findViewById(R.id.mod_extended_select_version_button);
+                    mExtendedSpinner = mExtendedLayout.findViewById(R.id.mod_extended_version_spinner);
+                    mExtendedErrorTextView = mExtendedLayout.findViewById(R.id.mod_extended_error_textview);
+
+                    mExtendedButton.setOnClickListener(v1 -> {
+                        if(mModpackMode) {
+                            mModpackApi.handleInstallation(
+                                    mExtendedButton.getContext().getApplicationContext(),
+                                    mModDetail,
+                                    mExtendedSpinner.getSelectedItemPosition());
+                        } else {
+                            installModToCurrentInstance(mExtendedButton.getContext(), mModDetail, mExtendedSpinner.getSelectedItemPosition());
+                        }
+                    });
+                    mExtendedSpinner.setAdapter(mLoadingAdapter);
+                } else {
+                    if(isExtended()) closeDetailedView();
+                    else openDetailedView();
+                }
+
+                if(isExtended() && mModDetail == null && mExtensionFuture == null) { // only reload if no reloads are in progress
+                    setDetailedStateDefault();
+                    /*
+                     * Why do we do this?
+                     * The reason is simple: multithreading is difficult as hell to manage
+                     * Let me explain:
+                     */
+                    mExtensionFuture = new SelfReferencingFuture(myFuture -> {
+                        /*
+                         * While we are sitting in the function below doing networking, the view might have already gotten recycled.
+                         * If we didn't use a Future, we would have extended a ViewHolder with completely unrelated content
+                         * or with an error that has never actually happened
+                         */
+                        mModDetail = mModpackApi.getModDetails(mModItem);
+                        System.out.println(mModDetail);
+                        Tools.runOnUiThread(() -> {
+                            /*
+                             * Once we enter here, the state we're in is already defined - no view shuffling can happen on the UI
+                             * thread while we are on the UI thread ourselves. If we were cancelled, this means that the future
+                             * we were supposed to have no longer makes sense, so we return and do not alter the state (since we might
+                             * alter the state of an unrelated item otherwise)
+                             */
+                            if(myFuture.isCancelled()) return;
+                            /*
+                             * We do not null the future before returning since this field might already belong to a different item with its
+                             * own Future, which we don't want to interfere with.
+                             * But if the future is not cancelled, it is the right one for this ViewHolder, and we don't need it anymore, so
+                             * let's help GC clean it up once we exit!
+                             */
+                            mExtensionFuture = null;
+                            setStateDetailed(mModDetail);
+                        });
+                    }).startOnExecutor(PojavApplication.sExecutorService);
+                }
+            });
+
+            mTitle = view.findViewById(R.id.mod_title_textview);
+            mDescription = view.findViewById(R.id.mod_body_textview);
+            mIconView = view.findViewById(R.id.mod_thumbnail_imageview);
+            mSourceView = view.findViewById(R.id.mod_source_imageview);
+        }
+
+        private void installModToCurrentInstance(Context context, ModDetail modDetail, int selectedVersion) {
+            ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, 0, R.string.global_waiting);
+            PojavApplication.sExecutorService.execute(() -> {
+                try {
+                    LauncherProfiles.load();
+                    MinecraftProfile profile = LauncherProfiles.mainProfileJson.profiles.get(LauncherPreferences.DEFAULT_PREF.getString(LauncherPreferences.PREF_KEY_CURRENT_PROFILE, ""));
+                    if(profile == null) profile = LauncherProfiles.getCurrentProfile();
+                    File gameDir = Tools.getGameDirPath(profile);
+                    File modsDir = new File(gameDir, "mods");
+                    if(!modsDir.exists() && !modsDir.mkdirs()) throw new IOException("Failed to create mods directory");
+                    String url = modDetail.versionUrls[selectedVersion];
+                    File out = new File(modsDir, sanitizeModFileName(modDetail.versionNames[selectedVersion]));
+                    DownloadUtils.downloadFileMonitored(url, out, new byte[8192],
+                            // mod_download_progress uses %.2f (MB): curr/max are ints (bytes),
+                            // so they must be converted to doubles first or String.format
+                            // throws IllegalFormatConversionException (f != Integer).
+                            (curr, max) -> ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, (int) Math.max((max > 0 ? curr*100/max : 0),0), R.string.mod_download_progress, curr / 1048576.0, max / 1048576.0));
+                    // Also fetch every required dependency of this mod (transitively),
+                    // picking versions for this instance's game version/loader.
+                    int downloadedDeps = 0;
+                    try {
+                        downloadedDeps = downloadRequiredDependencies(modsDir, modDetail, selectedVersion,
+                                Tools.getMcVersionFromProfile(profile), Tools.getModLoaderFromProfile(profile));
+                    } catch (Exception depError) {
+                        System.out.println("Failed to download some mod dependencies: " + depError);
+                    }
+                    ProgressLayout.clearProgress(ProgressLayout.INSTALL_MODPACK);
+                    final int depCount = downloadedDeps;
+                    Tools.runOnUiThread(() -> Toast.makeText(context, depCount > 0
+                            ? context.getString(R.string.mod_download_success_with_deps, out.getName(), depCount)
+                            : context.getString(R.string.mod_download_success, out.getName()), Toast.LENGTH_LONG).show());
+                } catch (Exception e) {
+                    ProgressLayout.clearProgress(ProgressLayout.INSTALL_MODPACK);
+                    Tools.showErrorRemote(context, R.string.mod_download_failed, e);
+                }
+            });
+        }
+
+        private String sanitizeModFileName(String rawName) {
+            String fileName = rawName.replaceAll("[^a-zA-Z0-9._-]", "_");
+            if(!fileName.toLowerCase(java.util.Locale.ROOT).endsWith(".jar")) fileName += ".jar";
+            return fileName;
+        }
+
+        /** Modrinth: dependency_type "required". CurseForge: relationType 3 = RequiredDependency. */
+        private boolean isRequiredDependency(ModDetail.Dependencies dep, int apiSource) {
+            if(apiSource == Constants.SOURCE_CURSEFORGE) return "3".equals(dep.dependency_type);
+            return "required".equalsIgnoreCase(dep.dependency_type);
+        }
+
+        /** Pick the dependency version matching this instance (pinned version id wins). */
+        private int pickDependencyVersion(ModDetail depDetail, ModDetail.Dependencies dep, String mcVersion, String modloader) {
+            if(depDetail.versionUrls == null || depDetail.versionUrls.length == 0) return -1;
+            if(dep.version_id != null && depDetail.versionIds != null) {
+                for(int i = 0; i < depDetail.versionIds.length; i++) {
+                    if(dep.version_id.equals(depDetail.versionIds[i])) return i;
+                }
+            }
+            int best = -1, bestScore = -1;
+            for(int i = 0; i < depDetail.versionUrls.length; i++) {
+                int score = 0;
+                if(mcVersion != null && depDetail.mcVersionNames != null && i < depDetail.mcVersionNames.length
+                        && mcVersion.equals(depDetail.mcVersionNames[i])) score += 2;
+                if(modloader != null && depDetail.versionNames != null && i < depDetail.versionNames.length
+                        && depDetail.versionNames[i] != null
+                        && depDetail.versionNames[i].toLowerCase(java.util.Locale.ROOT).contains(modloader)) score += 1;
+                if(score > bestScore) {
+                    bestScore = score;
+                    best = i;
+                }
+            }
+            return best;
+        }
+
+        /**
+         * Download all required dependencies of the selected mod version (and their
+         * own required dependencies, breadth-first) into the instance mods folder.
+         * Optional/embedded/incompatible dependencies are skipped. Returns how many
+         * dependency files were actually downloaded. Failures of individual
+         * dependencies are logged and skipped so the main mod stays installed.
+         * Note: all dependencies are resolved through the same source as the root mod.
+         */
+        private int downloadRequiredDependencies(File modsDir, ModDetail rootDetail, int rootVersion, String mcVersion, String modloader) {
+            if(rootDetail.dependencies == null || rootVersion < 0 || rootVersion >= rootDetail.dependencies.length
+                    || rootDetail.dependencies[rootVersion] == null) return 0;
+            Deque<ModDetail.Dependencies[]> queue = new ArrayDeque<>();
+            Set<String> seenProjectIds = new HashSet<>();
+            seenProjectIds.add(rootDetail.id);
+            queue.add(rootDetail.dependencies[rootVersion]);
+            int downloaded = 0;
+            while(!queue.isEmpty() && seenProjectIds.size() <= 25) {
+                for(ModDetail.Dependencies dep : queue.poll()) {
+                    if(dep == null || dep.project_id == null || seenProjectIds.contains(dep.project_id)) continue;
+                    if(!isRequiredDependency(dep, rootDetail.apiSource)) continue;
+                    seenProjectIds.add(dep.project_id);
+                    try {
+                        ModItem depItem = new ModItem(rootDetail.apiSource, false, dep.project_id, null, null, null);
+                        ModDetail depDetail = mModpackApi.getModDetails(depItem);
+                        if(depDetail == null) continue;
+                        int depIndex = pickDependencyVersion(depDetail, dep, mcVersion, modloader);
+                        if(depIndex < 0) continue;
+                        File depOut = new File(modsDir, sanitizeModFileName(depDetail.versionNames[depIndex]));
+                        if(!depOut.exists()) {
+                            DownloadUtils.downloadFileMonitored(depDetail.versionUrls[depIndex], depOut, new byte[8192],
+                                    (curr, max) -> ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, (int) Math.max((max > 0 ? curr*100/max : 0),0), R.string.mod_download_progress, curr / 1048576.0, max / 1048576.0));
+                            downloaded++;
+                        }
+                        if(depDetail.dependencies != null && depIndex < depDetail.dependencies.length
+                                && depDetail.dependencies[depIndex] != null) {
+                            queue.add(depDetail.dependencies[depIndex]);
+                        }
+                    } catch (Exception depError) {
+                        System.out.println("Failed to download dependency " + dep.project_id + ": " + depError);
+                    }
+                }
+            }
+            return downloaded;
+        }
+
+        public void setStateLimited(ModItem item) {
+            mModDetail = null;
+            mModItem = item;
+            closeDetailedView();
+            mTitle.setText(item.title);
+            mDescription.setText(item.description);
+
+            // If there is an extension future in progress, cancel it to prevent
+            // the future from extending a recycled view holder
+            if(mExtensionFuture != null) {
+                mExtensionFuture.cancel(true);
+                mExtensionFuture = null;
+            }
+
+            // Cancel the previous item's icon request and drop its thumbnail.
+            // Without this, a stale async callback could leave the previous
+            // mod's icon on this recycled row.
+            clearThumbnail();
+
+            if(item.imageUrl != null) {
+                mIconView.setVisibility(View.VISIBLE);
+                mIconView.setImageResource(R.drawable.ic_download);
+                final ModItem boundItem = item;
+                mImageReceiver = bm -> Tools.runOnUiThread(() -> {
+                    if(mModItem != boundItem) {
+                        // Row was rebound to another mod while this icon was
+                        // loading; this bitmap is not needed anymore.
+                        if(bm != null) bm.recycle();
+                        return;
+                    }
+                    mImageReceiver = null;
+                    mThumbnailBitmap = bm;
+                    setThumbnail(bm);
+                });
+                // The cache tag must be per-mod (apiSource_id), NOT the adapter
+                // position. A position tag ("0", "1", ...) makes the disk cache
+                // return the first search's icon for that row on every search.
+                mIconCache.getImage(mImageReceiver, item.getIconCacheTag(), item.imageUrl);
+            }else {
+                mIconView.setVisibility(View.GONE);
+                mIconView.setImageDrawable(null);
+                mImageReceiver = null;
+            }
+
+            mSourceView.setImageResource(getSourceDrawable(item.apiSource));
+        }
+
+        private void clearThumbnail() {
+            if(mImageReceiver != null) {
+                mIconCache.cancelImage(mImageReceiver);
+                mImageReceiver = null;
+            }
+            if(mThumbnailBitmap != null) {
+                mIconView.setImageBitmap(null);
+                mThumbnailBitmap.recycle();
+                mThumbnailBitmap = null;
+            }
+        }
+
+        private void setThumbnail(Bitmap bm) {
+            if(bm == null) {
+                mIconView.setImageResource(R.drawable.ic_download);
+                return;
+            }
+            RoundedBitmapDrawable drawable = RoundedBitmapDrawableFactory.create(mIconView.getResources(), bm);
+            drawable.setCornerRadius(bm.getHeight() * mCornerDimensionCache);
+            mIconView.setImageDrawable(drawable);
+        }
+
+        private void openDetailedView() {
+            if(mExtendedLayout != null) mExtendedLayout.setVisibility(View.VISIBLE);
+            if(mModDetail != null) setStateDetailed(mModDetail);
+        }
+
+        private void closeDetailedView() {
+            if(mExtendedLayout != null) mExtendedLayout.setVisibility(View.GONE);
+        }
+
+        private boolean hasExtended() {
+            return mExtendedLayout != null;
+        }
+
+        private boolean isExtended() {
+            return mExtendedLayout != null && mExtendedLayout.getVisibility() == View.VISIBLE;
+        }
+
+        private void setStateDetailed(ModDetail modDetail) {
+            setState(modDetail, true);
+        }
+        private void setDetailedStateDefault() {
+            setState(null, false);
+        }
+
+        private void setState(ModDetail modDetail, boolean isReady) {
+            if(modDetail == null) {
+                mVersionAdapter.setObjects(null);
+            } else {
+                mVersionAdapter.setObjects(java.util.Arrays.asList(modDetail.versionNames));
+            }
+            mExtendedSpinner.setAdapter(mVersionAdapter);
+            setInstallEnabled(isReady);
+            mExtendedErrorTextView.setVisibility(isReady || modDetail != null ? View.GONE : View.VISIBLE);
+        }
+
+        private int getSourceDrawable(int apiSource) {
+            switch (apiSource) {
+                case Constants.SOURCE_CURSEFORGE:
+                    return R.drawable.ic_curseforge;
+                case Constants.SOURCE_MODRINTH:
+                    return R.drawable.ic_modrinth;
+                default:
+                    throw new RuntimeException("Unknown API source");
+            }
+        }
+
+        private void setInstallEnabled(boolean enabled) {
+            mInstallEnabled = enabled;
+            updateInstallButtonState();
+        }
+
+        private void updateInstallButtonState() {
+            if(mExtendedButton != null)
+                mExtendedButton.setEnabled(mInstallEnabled && !mTasksRunning);
+        }
+    }
+
+    /**
+     * The view holder used to hold the progress bar at the end of the list
+     */
+    private static class LoadingViewHolder extends RecyclerView.ViewHolder {
+        public LoadingViewHolder(View view) {
+            super(view);
+        }
+    }
+
+    private class SearchApiTask implements SelfReferencingFuture.FutureInterface {
+        private final SearchFilters mSearchFilters;
+        private final SearchResult mPreviousResult;
+
+        private SearchApiTask(SearchFilters searchFilters, SearchResult previousResult) {
+            this.mSearchFilters = searchFilters;
+            this.mPreviousResult = previousResult;
+        }
+
+        @SuppressLint("NotifyDataSetChanged")
+        @Override
+        public void run(Future<?> myFuture) {
+            ModItem[] prevModItems = mModItems;
+            SearchResult result = mModpackApi.searchMod(mSearchFilters, mPreviousResult);
+            ModItem[] newModItems = result != null ? result.results : null;
+            boolean isPagination = mPreviousResult != null;
+            ModItem[] resultModItems;
+            boolean lastPage;
+            boolean showNoResults;
+            if(newModItems == null) {
+                // Search failed (network/API error). Keep whatever is already
+                // on screen instead of blanking the list.
+                resultModItems = isPagination ? prevModItems : null;
+                lastPage = true;
+                showNoResults = false;
+            }else if(newModItems.length == 0) {
+                if(isPagination) {
+                    // End of results: keep the items already shown. Replacing
+                    // them with an empty array here blanked the whole browser
+                    // as soon as pagination ran past the last page.
+                    resultModItems = prevModItems;
+                    showNoResults = false;
+                }else {
+                    resultModItems = MOD_ITEMS_EMPTY;
+                    showNoResults = true;
+                }
+                lastPage = true;
+            }else if(isPagination && prevModItems != null) {
+                resultModItems = new ModItem[newModItems.length + prevModItems.length];
+                System.arraycopy(prevModItems, 0, resultModItems, 0, prevModItems.length);
+                System.arraycopy(newModItems, 0, resultModItems, prevModItems.length, newModItems.length);
+                lastPage = false;
+                showNoResults = false;
+            }else {
+                resultModItems = newModItems;
+                lastPage = false;
+                showNoResults = false;
+            }
+            Tools.runOnUiThread(()->{
+                if(myFuture.isCancelled()) return;
+                mTaskInProgress = null;
+                mCurrentResult = result;
+                mLastPage = lastPage;
+                if(resultModItems != null) {
+                    mModItems = resultModItems;
+                    notifyDataSetChanged();
+                    if(showNoResults) {
+                        mSearchResultCallback.onSearchError(SearchResultCallback.ERROR_NO_RESULTS);
+                    }else {
+                        mSearchResultCallback.onSearchFinished();
+                    }
+                }else {
+                    // A single-source search that produced nothing means that
+                    // source failed (e.g. CurseForge without an API key in
+                    // this build); say so instead of a generic failure.
+                    mSearchResultCallback.onSearchError(mSearchFilters.source != Constants.SOURCE_ANY
+                            ? SearchResultCallback.ERROR_SOURCE_UNAVAILABLE
+                            : SearchResultCallback.ERROR_INTERNAL);
+                }
+            });
+        }
+    }
+
+    public interface SearchResultCallback {
+        int ERROR_INTERNAL = 0;
+        int ERROR_NO_RESULTS = 1;
+        int ERROR_SOURCE_UNAVAILABLE = 2;
+        void onSearchFinished();
+        void onSearchError(int error);
+    }
+}
