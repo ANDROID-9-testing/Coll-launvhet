@@ -22,7 +22,7 @@ import com.mojang.serialization.MapCodec;
 
 public class WebDisplayBlock extends BlockWithEntity {
 
-    public static final DirectionProperty FACING = Properties.HORIZONTAL;
+    public static final DirectionProperty FACING = Properties.HORIZONTAL_FACING;
 
     public WebDisplayBlock(Settings settings) {
         super(settings);
