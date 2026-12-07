@@ -42,7 +42,10 @@ import net.kdt.pojavlaunch.value.launcherprofiles.MinecraftProfile;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.Collections;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.Future;
@@ -268,22 +271,112 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                     File modsDir = new File(gameDir, "mods");
                     if(!modsDir.exists() && !modsDir.mkdirs()) throw new IOException("Failed to create mods directory");
                     String url = modDetail.versionUrls[selectedVersion];
-                    String rawName = modDetail.versionNames[selectedVersion];
-                    String fileName = rawName.replaceAll("[^a-zA-Z0-9._-]", "_");
-                    if(!fileName.toLowerCase().endsWith(".jar")) fileName += ".jar";
-                    File out = new File(modsDir, fileName);
+                    File out = new File(modsDir, sanitizeModFileName(modDetail.versionNames[selectedVersion]));
                     DownloadUtils.downloadFileMonitored(url, out, new byte[8192],
                             // mod_download_progress uses %.2f (MB): curr/max are ints (bytes),
                             // so they must be converted to doubles first or String.format
                             // throws IllegalFormatConversionException (f != Integer).
                             (curr, max) -> ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, (int) Math.max((max > 0 ? curr*100/max : 0),0), R.string.mod_download_progress, curr / 1048576.0, max / 1048576.0));
+                    // Also fetch every required dependency of this mod (transitively),
+                    // picking versions for this instance's game version/loader.
+                    int downloadedDeps = 0;
+                    try {
+                        downloadedDeps = downloadRequiredDependencies(modsDir, modDetail, selectedVersion,
+                                Tools.getMcVersionFromProfile(profile), Tools.getModLoaderFromProfile(profile));
+                    } catch (Exception depError) {
+                        System.out.println("Failed to download some mod dependencies: " + depError);
+                    }
                     ProgressLayout.clearProgress(ProgressLayout.INSTALL_MODPACK);
-                    Tools.runOnUiThread(() -> Toast.makeText(context, context.getString(R.string.mod_download_success, out.getName()), Toast.LENGTH_LONG).show());
+                    final int depCount = downloadedDeps;
+                    Tools.runOnUiThread(() -> Toast.makeText(context, depCount > 0
+                            ? context.getString(R.string.mod_download_success_with_deps, out.getName(), depCount)
+                            : context.getString(R.string.mod_download_success, out.getName()), Toast.LENGTH_LONG).show());
                 } catch (Exception e) {
                     ProgressLayout.clearProgress(ProgressLayout.INSTALL_MODPACK);
                     Tools.showErrorRemote(context, R.string.mod_download_failed, e);
                 }
             });
+        }
+
+        private static String sanitizeModFileName(String rawName) {
+            String fileName = rawName.replaceAll("[^a-zA-Z0-9._-]", "_");
+            if(!fileName.toLowerCase(java.util.Locale.ROOT).endsWith(".jar")) fileName += ".jar";
+            return fileName;
+        }
+
+        /** Modrinth: dependency_type "required". CurseForge: relationType 3 = RequiredDependency. */
+        private boolean isRequiredDependency(ModDetail.Dependencies dep, int apiSource) {
+            if(apiSource == Constants.SOURCE_CURSEFORGE) return "3".equals(dep.dependency_type);
+            return "required".equalsIgnoreCase(dep.dependency_type);
+        }
+
+        /** Pick the dependency version matching this instance (pinned version id wins). */
+        private int pickDependencyVersion(ModDetail depDetail, ModDetail.Dependencies dep, String mcVersion, String modloader) {
+            if(depDetail.versionUrls == null || depDetail.versionUrls.length == 0) return -1;
+            if(dep.version_id != null && depDetail.versionIds != null) {
+                for(int i = 0; i < depDetail.versionIds.length; i++) {
+                    if(dep.version_id.equals(depDetail.versionIds[i])) return i;
+                }
+            }
+            int best = -1, bestScore = -1;
+            for(int i = 0; i < depDetail.versionUrls.length; i++) {
+                int score = 0;
+                if(mcVersion != null && depDetail.mcVersionNames != null && i < depDetail.mcVersionNames.length
+                        && mcVersion.equals(depDetail.mcVersionNames[i])) score += 2;
+                if(modloader != null && depDetail.versionNames != null && i < depDetail.versionNames.length
+                        && depDetail.versionNames[i] != null
+                        && depDetail.versionNames[i].toLowerCase(java.util.Locale.ROOT).contains(modloader)) score += 1;
+                if(score > bestScore) {
+                    bestScore = score;
+                    best = i;
+                }
+            }
+            return best;
+        }
+
+        /**
+         * Download all required dependencies of the selected mod version (and their
+         * own required dependencies, breadth-first) into the instance mods folder.
+         * Optional/embedded/incompatible dependencies are skipped. Returns how many
+         * dependency files were actually downloaded. Failures of individual
+         * dependencies are logged and skipped so the main mod stays installed.
+         * Note: all dependencies are resolved through the same source as the root mod.
+         */
+        private int downloadRequiredDependencies(File modsDir, ModDetail rootDetail, int rootVersion, String mcVersion, String modloader) {
+            if(rootDetail.dependencies == null || rootVersion < 0 || rootVersion >= rootDetail.dependencies.length
+                    || rootDetail.dependencies[rootVersion] == null) return 0;
+            Deque<ModDetail.Dependencies[]> queue = new ArrayDeque<>();
+            Set<String> seenProjectIds = new HashSet<>();
+            seenProjectIds.add(rootDetail.id);
+            queue.add(rootDetail.dependencies[rootVersion]);
+            int downloaded = 0;
+            while(!queue.isEmpty() && seenProjectIds.size() <= 25) {
+                for(ModDetail.Dependencies dep : queue.poll()) {
+                    if(dep == null || dep.project_id == null || seenProjectIds.contains(dep.project_id)) continue;
+                    if(!isRequiredDependency(dep, rootDetail.apiSource)) continue;
+                    seenProjectIds.add(dep.project_id);
+                    try {
+                        ModItem depItem = new ModItem(rootDetail.apiSource, false, dep.project_id, null, null, null);
+                        ModDetail depDetail = mModpackApi.getModDetails(depItem);
+                        if(depDetail == null) continue;
+                        int depIndex = pickDependencyVersion(depDetail, dep, mcVersion, modloader);
+                        if(depIndex < 0) continue;
+                        File depOut = new File(modsDir, sanitizeModFileName(depDetail.versionNames[depIndex]));
+                        if(!depOut.exists()) {
+                            DownloadUtils.downloadFileMonitored(depDetail.versionUrls[depIndex], depOut, new byte[8192],
+                                    (curr, max) -> ProgressLayout.setProgress(ProgressLayout.INSTALL_MODPACK, (int) Math.max((max > 0 ? curr*100/max : 0),0), R.string.mod_download_progress, curr / 1048576.0, max / 1048576.0));
+                            downloaded++;
+                        }
+                        if(depDetail.dependencies != null && depIndex < depDetail.dependencies.length
+                                && depDetail.dependencies[depIndex] != null) {
+                            queue.add(depDetail.dependencies[depIndex]);
+                        }
+                    } catch (Exception depError) {
+                        System.out.println("Failed to download dependency " + dep.project_id + ": " + depError);
+                    }
+                }
+            }
+            return downloaded;
         }
 
         public void setStateLimited(ModItem item) {

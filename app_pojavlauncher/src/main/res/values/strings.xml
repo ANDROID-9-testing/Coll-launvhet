@@ -355,7 +355,11 @@
     <string name="mods_vanilla_instance_warning">%s is a vanilla instance.\n\nMod downloads are only available for mod loader instances (Fabric, Forge, Quilt, NeoForge).</string>
     <string name="mod_download_progress">Downloading mod (%.2f MB / %.2f MB)</string>
     <string name="mod_download_success">Downloaded mod: %s</string>
+    <string name="mod_download_success_with_deps">Downloaded mod: %1$s (+%2$d required dependencies)</string>
     <string name="mod_download_failed">Failed to download mod</string>
+    <string name="manage_mods">Manage mods</string>
+    <string name="mod_manager_empty">No mods installed in this instance.</string>
+    <string name="mod_manager_delete_confirm">Delete this mod file?</string>
 
     <string name="modpack_download_downloading_metadata">Downloading modpack metadata (%.2f MB / %.2f MB)</string>
     <string name="modpack_download_downloading_mods">Downloading mods (%.2f MB / %.2f MB)</string>

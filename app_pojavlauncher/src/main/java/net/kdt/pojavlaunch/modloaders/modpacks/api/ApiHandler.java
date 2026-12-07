@@ -67,7 +67,27 @@ public class ApiHandler {
             HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
             conn.setReadTimeout(READ_TIMEOUT_MS);
+            // Identify the client explicitly: APIs (Modrinth by policy,
+            // CurseForge/Cloudflare in practice) may reject or throttle
+            // requests carrying only the default Dalvik/Java user-agent.
+            conn.setRequestProperty("User-Agent", "Amethyst-Android/1.0 (Android; Modrinth/CurseForge API client)");
             addHeaders(conn, headers);
+            int responseCode = conn.getResponseCode();
+            if(responseCode < 200 || responseCode >= 300) {
+                String errorBody = "";
+                try {
+                    InputStream errorStream = conn.getErrorStream();
+                    if(errorStream != null) {
+                        errorBody = Tools.read(errorStream);
+                        errorStream.close();
+                    }
+                } catch (IOException ignored) {}
+                if(errorBody.length() > 300) errorBody = errorBody.substring(0, 300);
+                Log.e("ApiHandler", "HTTP " + responseCode + " for " + url
+                        + (errorBody.isEmpty() ? "" : " -> " + errorBody));
+                conn.disconnect();
+                return null;
+            }
             InputStream inputStream = conn.getInputStream();
             String data = Tools.read(inputStream);
             Log.d(ApiHandler.class.toString(), data);
@@ -90,6 +110,7 @@ public class ApiHandler {
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
             conn.setReadTimeout(READ_TIMEOUT_MS);
             conn.setRequestMethod("POST");
+            conn.setRequestProperty("User-Agent", "Amethyst-Android/1.0 (Android; Modrinth/CurseForge API client)");
             conn.setRequestProperty("Content-Type", "application/json");
             conn.setRequestProperty("Accept", "application/json");
             addHeaders(conn, headers);

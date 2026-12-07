@@ -40,6 +40,7 @@ import net.kdt.pojavlaunch.value.launcherprofiles.LauncherProfiles;
 import net.kdt.pojavlaunch.value.launcherprofiles.MinecraftProfile;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -53,7 +54,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
     private String mProfileKey;
     private MinecraftProfile mTempProfile = null;
     private String mValueToConsume = "";
-    private Button mSaveButton, mDeleteButton, mControlSelectButton, mGameDirButton, mVersionSelectButton;
+    private Button mSaveButton, mDeleteButton, mControlSelectButton, mGameDirButton, mVersionSelectButton, mModsButton;
     private Spinner mDefaultRuntime, mDefaultRenderer;
     private CheckBox mUseANGLE;
     private EditText mDefaultName, mDefaultJvmArgument;
@@ -126,6 +127,16 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         mDefaultVersion.setOnClickListener(versionSelectListener);
 
         mUseANGLE.setOnClickListener(v -> mTempProfile.useANGLE = ((CheckBox) v).isChecked());
+
+        // Open the installed-mods manager for this profile's game directory
+        mModsButton.setOnClickListener(v -> {
+            String pathText = mDefaultPath.getText().toString().trim();
+            File gameDir = pathText.isEmpty() ? Tools.getGameDirPath(mTempProfile)
+                    : new File(pathText).isAbsolute() ? new File(pathText) : new File(Tools.DIR_GAME_HOME, pathText);
+            Bundle bundle = new Bundle(1);
+            bundle.putString(ModManagerFragment.ARG_GAME_DIR, gameDir.getAbsolutePath());
+            Tools.swapFragment(requireActivity(), ModManagerFragment.class, ModManagerFragment.TAG, bundle);
+        });
 
         // Set up the icon change click listener
         mProfileIcon.setOnClickListener(v -> CropperUtils.startCropper(mCropperLauncher));
@@ -245,6 +256,7 @@ public class ProfileEditorFragment extends Fragment implements CropperUtils.Crop
         mVersionSelectButton = view.findViewById(R.id.vprof_editor_version_button);
         mGameDirButton = view.findViewById(R.id.vprof_editor_path_button);
         mProfileIcon = view.findViewById(R.id.vprof_editor_profile_icon);
+        mModsButton = view.findViewById(R.id.vprof_editor_mods_button);
     }
 
     private void save(){
