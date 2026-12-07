@@ -41,35 +41,32 @@ jobs:
           branch: buildjre8
           name: jre8-pojav
 
-      # - name: Get JRE17
-      #   uses: dawidd6/action-download-artifact@v9
-      #   with:
-      #     workflow: build.yml
-      #     path: app_pojavlauncher/src/main/assets/components/jre-new
-      #     workflow_conclusion: completed
-      #     repo: AngelAuraMC/angelauramc-openjdk-build
-      #     branch: buildjre17-21
-      #     name: jre17-pojav
-      #
-      # - name: Get JRE21
-      #   uses: dawidd6/action-download-artifact@v9
-      #   with:
-      #     workflow: build.yml
-      #     path: app_pojavlauncher/src/main/assets/components/jre-21
-      #     workflow_conclusion: completed
-      #     repo: AngelAuraMC/angelauramc-openjdk-build
-      #     branch: buildjre17-21
-      #     name: jre21-pojav
-      #
-      # - name: Get JRE25
-      #   uses: dawidd6/action-download-artifact@v9
-      #   with:
-      #     workflow: build.yml
-      #     path: app_pojavlauncher/src/main/assets/components/jre-25
-      #     workflow_conclusion: completed
-      #     repo: FCL-Team/Android-OpenJDK-Build
-      #     branch: Build_JRE_25
-      #     name: jre25-multiarch
+      # JRE17 remains a downloadable runtime (its upstream CI artifacts expired);
+      # the in-app download URL for it is fixed in NewJREUtil.getJreSource.
+
+      # Bundled Java 21 (arm64): upstream CI artifacts have expired, so bundle
+      # the arm64 release tarball as a single-arch internal runtime. Other
+      # architectures fall back to the in-app External-21 download.
+      - name: Get JRE 21 (bundled, arm64)
+        run: |
+          mkdir -p app_pojavlauncher/src/main/assets/components/jre-21
+          curl -L -o app_pojavlauncher/src/main/assets/components/jre-21/bin-arm64.tar.xz "https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre21/jre21-android-arm64.tar.xz"
+          echo "21-arm64" > app_pojavlauncher/src/main/assets/components/jre-21/version
+
+      - name: Get JRE 25
+        uses: dawidd6/action-download-artifact@v9
+        with:
+          workflow: build.yml
+          path: app_pojavlauncher/src/main/assets/components/jre-25
+          workflow_conclusion: success
+          repo: FCL-Team/Android-OpenJDK-Build
+          branch: Build_JRE_25
+          name: jre25-multiarch
+
+      - name: Ensure JRE 25 version file
+        run: |
+          test -f app_pojavlauncher/src/main/assets/components/jre-25/version || echo "25-multiarch" > app_pojavlauncher/src/main/assets/components/jre-25/version
+          ls app_pojavlauncher/src/main/assets/components/
 
       - uses: gradle/actions/setup-gradle@v4
         with:

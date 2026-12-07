@@ -46,10 +46,23 @@ public class NewJREUtil {
 
     private static boolean unpackInternalRuntime(AssetManager assetManager, InternalRuntime internalRuntime, String version) {
         try {
-            MultiRTUtils.installRuntimeNamedBinpack(
-                    assetManager.open(internalRuntime.path+"/universal.tar.xz"),
-                    assetManager.open(internalRuntime.path+"/bin-" + archAsString(Tools.DEVICE_ARCHITECTURE) + ".tar.xz"),
-                    internalRuntime.name, version);
+            try {
+                MultiRTUtils.installRuntimeNamedBinpack(
+                        assetManager.open(internalRuntime.path+"/universal.tar.xz"),
+                        assetManager.open(internalRuntime.path+"/bin-" + archAsString(Tools.DEVICE_ARCHITECTURE) + ".tar.xz"),
+                        internalRuntime.name, version);
+            } catch (IOException binpackError) {
+                // Single-arch layout: no universal.tar.xz bundled (e.g. only a
+                // per-arch release tarball was packed). The same tarball can
+                // serve as both binpack parts; it is unpacked twice into the
+                // same destination, which is harmless.
+                Log.w("NewJREAuto", "Binpack layout unavailable for " + internalRuntime.name + ", trying single-arch tarball", binpackError);
+                String arch = archAsString(Tools.DEVICE_ARCHITECTURE);
+                MultiRTUtils.installRuntimeNamedBinpack(
+                        assetManager.open(internalRuntime.path+"/bin-" + arch + ".tar.xz"),
+                        assetManager.open(internalRuntime.path+"/bin-" + arch + ".tar.xz"),
+                        internalRuntime.name, version);
+            }
             MultiRTUtils.postPrepare(internalRuntime.name);
             return true;
         }catch (IOException e) {
@@ -173,7 +186,9 @@ public class NewJREUtil {
     }
 
     private static String getJreSource(int javaVersion, String arch){
-        return String.format("https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre%1$s/jre%1$s-android-%2$s.tar.xz", javaVersion, arch);
+        // JRE 17 assets were published under the "download" tag instead of "download_jre17"
+        String tag = (javaVersion == 17) ? "download" : "download_jre" + javaVersion;
+        return String.format("https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/%1$s/jre%2$s-android-%3$s.tar.xz", tag, javaVersion, arch);
     }
     /**
      * @return whether installation was successful or not
