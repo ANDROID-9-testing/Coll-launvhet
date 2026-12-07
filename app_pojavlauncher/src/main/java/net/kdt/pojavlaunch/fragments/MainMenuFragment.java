@@ -8,12 +8,21 @@ import static net.kdt.pojavlaunch.Tools.runOnUiThread;
 import static net.kdt.pojavlaunch.Tools.shareLog;
 
 import android.app.Dialog;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.regex.Pattern;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -22,7 +31,9 @@ import androidx.fragment.app.Fragment;
 
 import com.kdt.mcgui.mcVersionSpinner;
 
+import net.kdt.pojavlaunch.BuildConfig;
 import net.kdt.pojavlaunch.CustomControlsActivity;
+import net.kdt.pojavlaunch.PojavApplication;
 import net.kdt.pojavlaunch.R;
 import net.kdt.pojavlaunch.Tools;
 import net.kdt.pojavlaunch.extra.ExtraConstants;
@@ -39,7 +50,12 @@ import java.util.List;
 public class MainMenuFragment extends Fragment {
     public static final String TAG = "MainMenuFragment";
 
+    private static final String UPDATE_CHECK_PREFS = "sunshine_updates";
+    private static final String UPDATE_REPO_API = "https://api.github.com/repos/ANDROID-9-testing/Sunshine-Launcher/releases/latest";
+    private static final long UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L;
+
     private mcVersionSpinner mVersionSpinner;
+    private boolean mUpdateCheckStarted = false;
 
     public MainMenuFragment(){
         super(R.layout.fragment_launcher);
@@ -132,6 +148,58 @@ public class MainMenuFragment extends Fragment {
     public void onResume() {
         super.onResume();
         mVersionSpinner.reloadProfiles();
+        checkForUpdate();
+    }
+
+    /** Best-effort check (at most every 6 hours) whether a newer GitHub release exists; popup once per new version. */
+    private void checkForUpdate() {
+        if(mUpdateCheckStarted) return;
+        mUpdateCheckStarted = true;
+        Context context = getContext();
+        if(context == null) return;
+        SharedPreferences prefs = context.getSharedPreferences(UPDATE_CHECK_PREFS, Context.MODE_PRIVATE);
+        long lastCheck = prefs.getLong("last_check_ms", 0);
+        if(System.currentTimeMillis() - lastCheck < UPDATE_CHECK_INTERVAL_MS) return;
+        prefs.edit().putLong("last_check_ms", System.currentTimeMillis()).apply();
+        PojavApplication.sExecutorService.execute(() -> {
+            try {
+                HttpURLConnection conn = (HttpURLConnection) new URL(UPDATE_REPO_API).openConnection();
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(15000);
+                conn.setRequestProperty("User-Agent", "SunshineLauncher-UpdateCheck");
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+                if(conn.getResponseCode() != 200) return;
+                String body;
+                try (InputStream in = conn.getInputStream()) {
+                    body = Tools.read(in);
+                }
+                JSONObject json = new JSONObject(body);
+                String tag = json.optString("tag_name", "");
+                String htmlUrl = json.optString("html_url", "");
+                java.util.regex.Matcher matcher = Pattern.compile("release-(\\d+)").matcher(tag);
+                if(!matcher.find()) return;
+                int remoteBuild = Integer.parseInt(matcher.group(1));
+                if(remoteBuild <= BuildConfig.SUNSHINE_BUILD_NUMBER) return;
+                if(tag.equals(prefs.getString("dismissed_update_tag", ""))) return;
+                String releaseName = json.optString("name", tag);
+                runOnUiThread(() -> {
+                    if(!isAdded() || getActivity() == null) return;
+                    new AlertDialog.Builder(requireContext())
+                            .setTitle(R.string.update_available_title)
+                            .setMessage(getString(R.string.update_available_message, releaseName))
+                            .setPositiveButton(R.string.global_download, (dialog, which) -> {
+                                prefs.edit().putString("dismissed_update_tag", tag).apply();
+                                Tools.openURL(requireActivity(), htmlUrl);
+                            })
+                            .setNegativeButton(R.string.update_later, (dialog, which) ->
+                                    prefs.edit().putString("dismissed_update_tag", tag).apply())
+                            .setCancelable(true)
+                            .show();
+                });
+            } catch (Exception ignored) {
+                // Update check is best-effort; stay silent on network/parse failures.
+            }
+        });
     }
 
     private void runInstallerWithConfirmation(boolean isCustomArgs) {

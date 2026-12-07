@@ -357,6 +357,9 @@
     <string name="mod_download_success">Downloaded mod: %s</string>
     <string name="mod_download_success_with_deps">Downloaded mod: %1$s (+%2$d required dependencies)</string>
     <string name="mod_download_failed">Failed to download mod</string>
+    <string name="update_available_title">Update available</string>
+    <string name="update_available_message">A new Sunshine Launcher release is available: %1$s</string>
+    <string name="update_later">Later</string>
     <string name="manage_mods">Manage mods</string>
     <string name="mod_manager_empty">No mods installed in this instance.</string>
     <string name="mod_manager_delete_confirm">Delete this mod file?</string>

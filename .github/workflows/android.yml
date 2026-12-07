@@ -87,7 +87,7 @@ jobs:
       - name: Build Debug .apk
         run: |
           # Build the launcher
-          gradle :app_pojavlauncher:assembleDebug
+          gradle :app_pojavlauncher:assembleDebug -PsunshineBuildNumber=${{ github.run_number }}
           mv app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk out/sunshine-launcher-debug.apk
 
       - name: Gen md5sums
