@@ -1,7 +1,6 @@
 package com.cinemamod.mcef;
 
 import com.cinemamod.mcef.browser.BridgeClient;
-import com.cinemamod.mcef.browser.MCEFBrowser;
 import com.cinemamod.mcef.listeners.MCEFInitListener;
 import net.fabricmc.api.ModInitializer;
 
