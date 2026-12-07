@@ -19,7 +19,7 @@ jobs:
         env:
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
         run: |
-          code=$(curl -s -o body_search.json -w "%{http_code}" -H "x-api-key: $CURSEFORGE_API_KEY" "https://api.curseforge.com/v1/mods/search?gameId=432&classId=6&searchFilter=jei&modLoaderType=4&gameVersion=1.21.1&pageSize=3")
+          code=$(curl -s -o body_search.json -w "%{http_code}" -H "x-api-key: $CURSEFORGE_API_KEY" -H "Accept: application/json" "https://api.curseforge.com/v1/mods/search?gameId=432&classId=6&searchFilter=jei&modLoaderType=4&gameVersion=1.21.1&pageSize=3")
           echo "search http:$code"
           head -c 600 body_search.json; echo
       - name: Test with browser-like UA

@@ -71,6 +71,11 @@ public class ApiHandler {
             // CurseForge/Cloudflare in practice) may reject or throttle
             // requests carrying only the default Dalvik/Java user-agent.
             conn.setRequestProperty("User-Agent", "Amethyst-Android/1.0 (Android; Modrinth/CurseForge API client)");
+            // Required by CurseForge's /mods/search endpoint: without an
+            // explicit Accept header it rejects the request with a misleading
+            // "API Key missing or invalid" 403 even for a valid key, while
+            // other endpoints (games, mod files) accept the same key as-is.
+            conn.setRequestProperty("Accept", "application/json");
             addHeaders(conn, headers);
             int responseCode = conn.getResponseCode();
             if(responseCode < 200 || responseCode >= 300) {
