@@ -2,58 +2,13 @@ plugins {
     id 'com.android.application' version '9.3.1'
 }
 
-static def getDate() { return new Date().format('yyyyMMdd') }
+def sunshineRevision = 1
 
 def getVersionName = {
-    // Get the last version tag, as well as the short head of the last commit
-    String TAG = ""
-    String semVer = "1.1.7"
-    // Used by the fallback for github actions
-    String TAG_PART_COMMIT = ""
-    String TAG_STRING
-
-    try {
-        TAG = providers.exec {
-            commandLine 'git', 'describe', '--tags'
-            ignoreExitValue = true
-        }.getStandardOutput().asText.get()
-    } catch (Exception e) {
-        e.printStackTrace()
-    }
-
-    // Fallback for action builds
-    if (TAG.toString().trim().isEmpty()) {
-        try {
-            TAG_PART_COMMIT = providers.exec {
-                commandLine 'git', 'describe', '--always', '--tags'
-                ignoreExitValue = true
-            }.getStandardOutput().asText.get()
-        } catch (Exception ignored) {
-        }
-    }
-
-
-    if(!TAG.isBlank()){
-        TAG_STRING = TAG
-    }else {
-        if(TAG_PART_COMMIT.isBlank()){
-             //Fallback no repo
-            return ("LOCAL-" + "${getDate()}")
-        }else {
-            // Used by github actions
-            TAG_STRING =  'amethyst-legacy-' + "${getDate()}" + "-" + TAG_PART_COMMIT.toString().trim()
-        }
-
-    }
-
-    def isRelease = project.gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') }
-    if(!isRelease){
-        return TAG_STRING.trim().replace("-g", "-") + "-" + "debug-" + semVer
-    }else {
-        return TAG_STRING.trim().replace("-g", "-") + "-" + "release-" + semVer
-    }
+    // Sunshine Launcher version: YYYY-MM-rN (bump sunshineRevision for each release in the same month)
+    def now = new Date()
+    return "${now.format('yyyy')}-${now.format('MM')}-r${sunshineRevision}"
 }
-
 def getCFApiKey = {
     String key = System.getenv("CURSEFORGE_API_KEY");
     if(key != null) return key;
@@ -103,7 +58,7 @@ android {
         applicationId "org.angelauramc.amethyst"
         minSdkVersion 21
         targetSdkVersion 34
-        versionCode 10000000
+        versionCode (10000000 + sunshineRevision)
         versionName getVersionName()
         multiDexEnabled true //important
         resValue 'string', 'curseforge_api_key', getCFApiKey()
