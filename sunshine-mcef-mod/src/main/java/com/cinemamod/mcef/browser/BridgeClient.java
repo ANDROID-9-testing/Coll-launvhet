@@ -165,6 +165,12 @@ public final class BridgeClient {
         // Software layer: off-screen WebViews frequently capture as black
         // with hardware acceleration.
         invoke(webView, "setLayerType", new Class<?>[]{int.class, Class.forName("android.graphics.Paint")}, 2, null);
+        try {
+            invoke(webView, "setLayerType", new Class<?>[]{int.class, Class.forName("android.graphics.Paint")}, 2, null);
+        } catch (Throwable ignored) {
+        }
+        invoke(webView, "onResume", new Class<?>[0]);
+        invoke(webView, "resumeTimers", new Class<?>[0]);
         invoke(webView, "setFocusable", new Class<?>[]{boolean.class}, true);
         invoke(webView, "setFocusableInTouchMode", new Class<?>[]{boolean.class}, true);
         layoutWebView(webView, width, height);

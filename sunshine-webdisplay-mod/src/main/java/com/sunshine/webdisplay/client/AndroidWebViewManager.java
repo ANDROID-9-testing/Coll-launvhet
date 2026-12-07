@@ -52,8 +52,10 @@ public final class AndroidWebViewManager {
             try {
                 Class.forName("android.webkit.WebView");
                 available = true;
-            } catch (Throwable ignored) {
+                System.out.println("[SunshineWebDisplay] Android WebView available");
+            } catch (Throwable t) {
                 available = false;
+                System.out.println("[SunshineWebDisplay] Android WebView NOT available: " + t);
             }
         }
         return available;
@@ -81,8 +83,8 @@ public final class AndroidWebViewManager {
             applyPendingPixels(url);
             maybeScheduleCapture(url);
             return id;
-        } catch (Throwable ignored) {
-            available = false;
+        } catch (Throwable t) {
+            System.out.println("[SunshineWebDisplay] getTexture failed: " + t);
             return null;
         }
     }
@@ -139,8 +141,11 @@ public final class AndroidWebViewManager {
             ensureWebView();
             if (webView == null) return;
             if (!url.equals(loadedUrl)) {
+                invoke(webView, "onResume", new Class<?>[0]);
+                invoke(webView, "resumeTimers", new Class<?>[0]);
                 invoke(webView, "loadUrl", new Class<?>[]{String.class}, url);
                 loadedUrl = url;
+                System.out.println("[SunshineWebDisplay] Loading " + url);
                 // Give the page a moment to start rendering; the next
                 // scheduled capture will pick up the loaded content.
                 return;
@@ -169,18 +174,38 @@ public final class AndroidWebViewManager {
                     .invoke(bitmap, pixels, WIDTH, 0, 0, WIDTH, HEIGHT);
             pendingPixels = pixels;
             pendingUrl = url;
-        } catch (Throwable ignored) {
-            available = false;
+            if (!captureLogged) {
+                captureLogged = true;
+                System.out.println("[SunshineWebDisplay] Captured first frame " + WIDTH + "x" + HEIGHT);
+            }
+        } catch (Throwable t) {
+            if (!captureLogged) {
+                captureLogged = true;
+                System.out.println("[SunshineWebDisplay] Capture failed: " + t);
+                t.printStackTrace();
+            }
         }
     }
+
+    private static boolean captureLogged;
 
     private static void ensureWebView() throws Exception {
         if (webView != null) return;
         Class<?> contextClass = Class.forName("android.content.Context");
         Class<?> activityThreadClass = Class.forName("android.app.ActivityThread");
         Object application = activityThreadClass.getMethod("currentApplication").invoke(null);
+        System.out.println("[SunshineWebDisplay] Application context: " + application);
         Class<?> webViewClass = Class.forName("android.webkit.WebView");
         webView = webViewClass.getConstructor(contextClass).newInstance(application);
+        // Software layer: off-screen WebViews often capture as black with
+        // hardware acceleration enabled.
+        try {
+            invoke(webView, "setLayerType", new Class<?>[]{int.class, Class.forName("android.graphics.Paint")}, 2, null);
+        } catch (Throwable ignored) {
+        }
+        invoke(webView, "onResume", new Class<?>[0]);
+        invoke(webView, "resumeTimers", new Class<?>[0]);
+        System.out.println("[SunshineWebDisplay] WebView created");
 
         Object settings = invoke(webView, "getSettings", new Class<?>[0]);
         if (settings != null) {
