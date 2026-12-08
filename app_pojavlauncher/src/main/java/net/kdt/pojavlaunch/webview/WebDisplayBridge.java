@@ -21,6 +21,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.net.Uri;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -67,17 +68,23 @@ public final class WebDisplayBridge {
             "(function(){var vs=document.querySelectorAll('video');"
             + "var ex=document.querySelectorAll('[data-sunshine-mirror]');"
             + "for(var j=ex.length-1;j>=vs.length;j--){ex[j].remove();}"
+            + "var dbg={n:vs.length};"
             + "for(var i=0;i<vs.length;i++){var v=vs[i];"
-            + "if(!v||v.readyState<2||!v.videoWidth||!v.videoHeight){continue;}"
-            + "var r=v.getBoundingClientRect();if(r.width<10||r.height<10){continue;}"
+            + "if(i===0&&v){dbg.rs=v.readyState;dbg.vw=v.videoWidth;dbg.vh=v.videoHeight;"
+            + "dbg.p=v.paused;var r0=v.getBoundingClientRect();"
+            + "dbg.rw=Math.round(r0.width);dbg.rh=Math.round(r0.height);}"
+            + "if(!v||v.readyState<2||!v.videoWidth||!v.videoHeight){dbg['s'+i]='notready';continue;}"
+            + "var r=v.getBoundingClientRect();if(r.width<10||r.height<10){dbg['s'+i]='small';continue;}"
             + "var c=ex[i];if(!c){c=document.createElement('canvas');"
             + "c.setAttribute('data-sunshine-mirror','1');"
-            + "c.style.cssText='position:fixed;pointer-events:none;background:transparent;';"
+            + "c.style.cssText='position:fixed;pointer-events:none;background:transparent;z-index:2147483647;';"
             + "document.documentElement.appendChild(c);}"
             + "if(c.width!==v.videoWidth||c.height!==v.videoHeight){c.width=v.videoWidth;c.height=v.videoHeight;}"
             + "c.style.left=r.left+'px';c.style.top=r.top+'px';"
             + "c.style.width=r.width+'px';c.style.height=r.height+'px';"
-            + "try{c.getContext('2d').drawImage(v,0,0,c.width,c.height);}catch(e){}}})();";
+            + "try{c.getContext('2d').drawImage(v,0,0,c.width,c.height);dbg['s'+i]='ok';}"
+            + "catch(e){dbg['s'+i]='err:'+(e&&e.name?e.name:'?');}}"
+            + "return JSON.stringify(dbg);})();";
 
     private static Context sContext;
     private static Activity sResumedActivity;
@@ -98,6 +105,7 @@ public final class WebDisplayBridge {
         ByteBuffer hardwareBuffer;
         int hardwareBlackStreak;
         int hardwareCooldown;
+        int mirrorLogCountdown;
     }
 
     private WebDisplayBridge() {
@@ -655,13 +663,13 @@ public final class WebDisplayBridge {
     }
 
     /**
-     * Captures one frame: tries a hardware bitmap first (its readback
-     * includes composited &lt;video&gt; layers, which software draw()
-     * capture misses — the video area stays black while audio and
-     * page UI work), falling back to the software draw path. A
-     * mostly-black hardware frame triggers the fallback; after a
-     * few consecutive black hardware frames the hardware path is
-     * skipped for a while so it does not double capture cost.
+     * Captures one frame: software draw first (it replays the page
+     * display list including the mirror canvas drawn from the
+     * &lt;video&gt; element), falling back to a hardware bitmap when
+     * the software frame is mostly black (the hardware readback can
+     * include composited video layers on some devices). The
+     * hardware fallback backs off for a while after failing so it
+     * does not double capture cost every frame.
      */
     private static int[] capturePixels(BrowserHandle handle) {
         int w = handle.width;
@@ -669,28 +677,20 @@ public final class WebDisplayBridge {
         if (w <= 0 || h <= 0) {
             return null;
         }
+        int[] software = captureSoftware(handle, w, h);
+        if (software != null && !isMostlyBlack(software)) {
+            return software;
+        }
         if (Build.VERSION.SDK_INT >= 26 && handle.hardwareCooldown <= 0) {
             int[] hardware = captureHardware(handle, w, h);
-            if (hardware != null) {
-                if (!isMostlyBlack(hardware)) {
-                    handle.hardwareBlackStreak = 0;
-                    return hardware;
-                }
-                handle.hardwareBlackStreak++;
-                if (handle.hardwareBlackStreak >= 3) {
-                    handle.hardwareCooldown = 20;
-                    handle.hardwareBlackStreak = 0;
-                }
-                Log.i(TAG, "Hardware capture mostly black; using software draw");
-            } else {
-                // Hardware readback unavailable here; do not retry
-                // it (and pay its cost) on every frame.
-                handle.hardwareCooldown = 20;
+            if (hardware != null && !isMostlyBlack(hardware)) {
+                return hardware;
             }
+            handle.hardwareCooldown = 20;
         } else if (handle.hardwareCooldown > 0) {
             handle.hardwareCooldown--;
         }
-        return captureSoftware(handle, w, h);
+        return software;
     }
 
     private static int[] captureHardware(BrowserHandle handle, int w, int h) {
@@ -780,7 +780,17 @@ public final class WebDisplayBridge {
             try {
                 if (handle.webView == null) continue;
                 try {
-                    handle.webView.evaluateJavascript(MIRROR_VIDEO_SCRIPT, null);
+                    final BrowserHandle handleRef = handle;
+                    handle.webView.evaluateJavascript(MIRROR_VIDEO_SCRIPT,
+                            new ValueCallback<String>() {
+                                @Override
+                                public void onReceiveValue(String result) {
+                                    if (handleRef.mirrorLogCountdown-- <= 0) {
+                                        WebDroidHostBridge.hostLog("MirrorJS: " + result);
+                                        handleRef.mirrorLogCountdown = 200;
+                                    }
+                                }
+                            });
                 } catch (Throwable ignored) {
                 }
                 int[] pixels = capturePixels(handle);
