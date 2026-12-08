@@ -3,12 +3,14 @@ package net.kdt.pojavlaunch.webview;
 import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Message;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.Gravity;
@@ -17,8 +19,11 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.net.Uri;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 import java.util.ArrayList;
@@ -360,6 +365,26 @@ public final class WebDisplayBridge {
         settings.setLoadWithOverviewMode(true);
         settings.setLoadsImagesAutomatically(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
+        // Keep navigations inside the WebView: without a client, the
+        // default WebView handling hands non-http(s) schemes to the
+        // system, so YouTube's app deep-links (intent://,
+        // vnd.youtube://) open the YouTube app instead of playing
+        // in the in-game screen.
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return handleNavigation(view, url);
+            }
+        });
+        // Block window.open() popups from handing off to external
+        // apps (e.g. YouTube intent redirects) from in-game screens.
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onCreateWindow(WebView view, boolean isDialog,
+                                          boolean isUserGesture, Message resultMsg) {
+                return false;
+            }
+        });
         webView.setFocusable(true);
         webView.setFocusableInTouchMode(true);
         // Off-screen WebViews often capture as black with hardware
@@ -383,6 +408,120 @@ public final class WebDisplayBridge {
             }
         }
         return webView;
+    }
+
+    /**
+     * Navigation policy for in-game screens: web schemes load in the
+     * WebView; YouTube app deep-links are rewritten to their web URLs;
+     * {@code intent://} links use their embedded http(s) target (or
+     * {@code browser_fallback_url}); every other external scheme
+     * (market:, tel:, ...) is swallowed instead of opening another
+     * app over the game.
+     *
+     * @return true if the navigation was handled (do not load as-is)
+     */
+    private static boolean handleNavigation(WebView view, String url) {
+        if (url == null) {
+            return true;
+        }
+        Uri uri;
+        try {
+            uri = Uri.parse(url);
+        } catch (Exception e) {
+            return true;
+        }
+        String scheme = uri.getScheme();
+        if (scheme == null) {
+            return false;
+        }
+        if (scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https")
+                || scheme.equalsIgnoreCase("about")
+                || scheme.equalsIgnoreCase("data")
+                || scheme.equalsIgnoreCase("blob")) {
+            return false;
+        }
+        if (scheme.equalsIgnoreCase("vnd.youtube")
+                || scheme.equalsIgnoreCase("youtube")
+                || scheme.toLowerCase(java.util.Locale.US).contains("youtube")) {
+            String target = youtubeWebUrl(uri);
+            Log.i(TAG, "Rewriting YouTube app link in WebView: " + url + " -> " + target);
+            view.loadUrl(target);
+            return true;
+        }
+        if (scheme.equalsIgnoreCase("intent")) {
+            String target = intentHttpTarget(url);
+            if (target != null) {
+                Log.i(TAG, "Rewriting intent link in WebView: " + url + " -> " + target);
+                view.loadUrl(target);
+            } else {
+                Log.i(TAG, "Blocked intent link in WebView: " + url);
+            }
+            return true;
+        }
+        Log.i(TAG, "Blocked external navigation in WebView: " + url);
+        return true;
+    }
+
+    private static String intentHttpTarget(String url) {
+        try {
+            Intent intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
+            String fallback = intent.getStringExtra("browser_fallback_url");
+            if (isHttpUrl(fallback)) {
+                return fallback;
+            }
+            String data = intent.getDataString();
+            if (isHttpUrl(data)) {
+                return data;
+            }
+            Uri dataUri = intent.getData();
+            if (dataUri != null && dataUri.getScheme() != null
+                    && dataUri.getScheme().toLowerCase(java.util.Locale.US).contains("youtube")) {
+                return youtubeWebUrl(dataUri);
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private static boolean isHttpUrl(String url) {
+        return url != null && (url.startsWith("http://") || url.startsWith("https://"));
+    }
+
+    private static String youtubeWebUrl(Uri uri) {
+        String videoId = uri.getQueryParameter("v");
+        if (videoId == null || videoId.isEmpty()) {
+            videoId = uri.getQueryParameter("video_id");
+        }
+        if (videoId != null && !videoId.isEmpty()) {
+            return "https://www.youtube.com/watch?v=" + videoId;
+        }
+        String host = uri.getHost();
+        String path = uri.getPath();
+        if (host != null && (host.equalsIgnoreCase("youtu.be")
+                || host.equalsIgnoreCase("www.youtube.com")
+                || host.equalsIgnoreCase("m.youtube.com")
+                || host.equalsIgnoreCase("youtube.com"))) {
+            if (host.equalsIgnoreCase("youtu.be") && path != null && path.length() > 1) {
+                return "https://www.youtube.com/watch?v=" + path.substring(1);
+            }
+            StringBuilder sb = new StringBuilder("https://www.youtube.com");
+            sb.append(path == null || path.isEmpty() ? "/" : path);
+            String query = uri.getQuery();
+            if (query != null && !query.isEmpty()) {
+                sb.append('?').append(query);
+            }
+            return sb.toString();
+        }
+        // vnd.youtube://<videoId> style: the id is in the host part.
+        if (host != null && host.length() > 3
+                && (path == null || path.isEmpty() || path.equals("/"))) {
+            return "https://www.youtube.com/watch?v=" + host;
+        }
+        if (path != null && path.startsWith("/watch")) {
+            String query = uri.getQuery();
+            return "https://www.youtube.com/watch" + (query != null ? "?" + query : "");
+        }
+        return "https://www.youtube.com";
     }
 
     private static void layoutWebView(WebView webView, int width, int height) {
