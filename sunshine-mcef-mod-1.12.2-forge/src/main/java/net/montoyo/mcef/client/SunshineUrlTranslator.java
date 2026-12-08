@@ -180,6 +180,7 @@ final class SunshineUrlTranslator {
                     return readResource(res);
                 }
             });
+            html = fixHtml(html);
             return dataUrl("text/html", html.getBytes(UTF8));
         }
         return dataUrl(mime, data);
@@ -202,6 +203,7 @@ final class SunshineUrlTranslator {
                     return sub != null ? sub.data : null;
                 }
             });
+            html = fixHtml(html);
             return dataUrl("text/html", html.getBytes(UTF8));
         }
         return dataUrl(mime, result.data);
@@ -264,6 +266,47 @@ final class SunshineUrlTranslator {
             BridgeClient.logPublic("wd:// reflective fetch failed for " + url + ": " + t);
             return null;
         }
+    }
+
+    /**
+     * Makes translated HTML pages lay out in the (desktop-mode) host
+     * WebView correctly: ensures a viewport meta tag, and centers
+     * WebDisplays' home-page cube/table with absolute positioning.
+     * The original page uses {@code margin-top: 50vh} +
+     * {@code translateY(-50px)}, but in an off-screen WebView the
+     * layout viewport height can differ from the captured view
+     * height, which pushed the rotating cube to the bottom edge
+     * (mostly off-screen in release #46 screenshots).
+     */
+    private static String fixHtml(String html) {
+        if (html == null) {
+            return "";
+        }
+        String out = html;
+        String lower = out.toLowerCase(Locale.ROOT);
+        if (!lower.contains("name=\"viewport\"")
+                && !lower.contains("name='viewport'")) {
+            String meta = "<meta name=\"viewport\" "
+                    + "content=\"width=device-width, initial-scale=1\">";
+            Matcher head = Pattern.compile("(?i)<head[^>]*>").matcher(out);
+            if (head.find()) {
+                out = out.substring(0, head.end()) + meta + out.substring(head.end());
+            } else {
+                out = meta + out;
+            }
+        }
+        String css = "<style>/* Sunshine MCEF centering fix */"
+                + "#centercube{position:absolute!important;top:50%!important;"
+                + "left:50%!important;margin:0!important;"
+                + "transform:translate(-50%,-50%)!important}"
+                + "#wd img{max-width:55vw!important;height:auto!important}</style>";
+        Matcher endHead = Pattern.compile("(?i)</head\\s*>").matcher(out);
+        if (endHead.find()) {
+            out = out.substring(0, endHead.start()) + css + out.substring(endHead.start());
+        } else {
+            out = css + out;
+        }
+        return out;
     }
 
     private static String inlineRefs(String html, ResourceResolver resolver) {

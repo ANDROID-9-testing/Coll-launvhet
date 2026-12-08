@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION="${VERSION:-1.0.0}"
+VERSION="${VERSION:-1.0.1}"
 FORGE_VERSION="1.12.2-14.23.5.2860"
 LWJGL_VERSION="2.9.4-nightly-20150209"
 
