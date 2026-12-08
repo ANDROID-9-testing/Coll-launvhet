@@ -90,7 +90,7 @@ public final class WebDroidHostBridge {
         DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
         Map<Integer, HostBrowser> browsers = new HashMap<>();
         Object sendLock = new Object();
-        volatile boolean[] sessionActive = {true};
+        java.util.concurrent.atomic.AtomicBoolean sessionActive = new java.util.concurrent.atomic.AtomicBoolean(true);
 
         out.writeUTF("WDBRIDGE/1");
         out.flush();
@@ -212,7 +212,7 @@ public final class WebDroidHostBridge {
             // Mod side closed (game exited / world unloaded): normal end of session.
             Log.i(TAG, "WebDroid mod disconnected");
         } finally {
-            sessionActive[0] = false;
+            sessionActive.set(false);
             for (HostBrowser browser : new ArrayList<>(browsers.values())) {
                 WebDisplayBridge.destroyBrowser(browser.bridgeId);
             }
@@ -249,8 +249,8 @@ public final class WebDroidHostBridge {
 
     /** Frame sender: polls bridge captures and writes opcode-100 frames (BGRA, top-to-bottom). */
     private static void frameLoop(Map<Integer, HostBrowser> browsers, DataOutputStream out,
-                                  Object sendLock, volatile boolean[] sessionActive) {
-        while (sessionActive[0]) {
+                                  Object sendLock, java.util.concurrent.atomic.AtomicBoolean sessionActive) {
+        while (sessionActive.get()) {
             try {
                 List<Map.Entry<Integer, HostBrowser>> snapshot;
                 synchronized (browsers) {
@@ -284,10 +284,10 @@ public final class WebDroidHostBridge {
                 }
                 Thread.sleep(100);
             } catch (Throwable t) {
-                if (sessionActive[0]) {
+                if (sessionActive.get()) {
                     Log.w(TAG, "Frame sender stopped: " + t);
                 }
-                sessionActive[0] = false;
+                sessionActive.set(false);
                 return;
             }
         }
