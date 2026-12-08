@@ -87,7 +87,7 @@ public final class WebDisplayBridge {
             + "try{var x=c.getContext('2d');var sc=Math.min(bw/v.videoWidth,bh/v.videoHeight);"
             + "var dw=v.videoWidth*sc,dh=v.videoHeight*sc;"
             + "x.drawImage(v,(bw-dw)/2,(bh-dh)/2,dw,dh);"
-            + "v.style.setProperty('visibility','hidden','important');dbg['s'+i]='ok';}"
+            + "v.style.cssText='visibility:hidden;position:absolute;left:-9999px;top:-9999px;'+(v.style.cssText||'');dbg['s'+i]='ok';}"
             + "catch(e){dbg['s'+i]='err:'+(e&&e.name?e.name:'?');}}"
             + "return JSON.stringify(dbg);})();";
 
