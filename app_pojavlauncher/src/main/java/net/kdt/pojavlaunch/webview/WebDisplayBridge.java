@@ -54,6 +54,31 @@ public final class WebDisplayBridge {
     private static final String TAG = "WebDisplayBridge";
     private static final long CAPTURE_INTERVAL_MS = 41;
 
+    /**
+     * Mirrors every &lt;video&gt; element into a fixed-position 2D canvas
+     * overlay via drawImage(). The video's own composited overlay
+     * surface is invisible to our behind-the-game capture (screen
+     * shows only page-drawn content such as YouTube's ambient-mode
+     * glow), but a canvas element is ordinary page content and is
+     * captured normally. Injected before each capture; the drawn
+     * frame appears in the following capture.
+     */
+    private static final String MIRROR_VIDEO_SCRIPT =
+            "(function(){var vs=document.querySelectorAll('video');"
+            + "var ex=document.querySelectorAll('[data-sunshine-mirror]');"
+            + "for(var j=ex.length-1;j>=vs.length;j--){ex[j].remove();}"
+            + "for(var i=0;i<vs.length;i++){var v=vs[i];"
+            + "if(!v||v.readyState<2||!v.videoWidth||!v.videoHeight){continue;}"
+            + "var r=v.getBoundingClientRect();if(r.width<10||r.height<10){continue;}"
+            + "var c=ex[i];if(!c){c=document.createElement('canvas');"
+            + "c.setAttribute('data-sunshine-mirror','1');"
+            + "c.style.cssText='position:fixed;pointer-events:none;background:transparent;';"
+            + "document.documentElement.appendChild(c);}"
+            + "if(c.width!==v.videoWidth||c.height!==v.videoHeight){c.width=v.videoWidth;c.height=v.videoHeight;}"
+            + "c.style.left=r.left+'px';c.style.top=r.top+'px';"
+            + "c.style.width=r.width+'px';c.style.height=r.height+'px';"
+            + "try{c.getContext('2d').drawImage(v,0,0,c.width,c.height);}catch(e){}}})();";
+
     private static Context sContext;
     private static Activity sResumedActivity;
     private static Handler sHandler;
@@ -754,6 +779,10 @@ public final class WebDisplayBridge {
         for (BrowserHandle handle : handles) {
             try {
                 if (handle.webView == null) continue;
+                try {
+                    handle.webView.evaluateJavascript(MIRROR_VIDEO_SCRIPT, null);
+                } catch (Throwable ignored) {
+                }
                 int[] pixels = capturePixels(handle);
                 if (pixels == null) continue;
                 handle.pixels = pixels;
