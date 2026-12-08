@@ -50,7 +50,7 @@ import java.util.concurrent.TimeUnit;
  */
 public final class WebDisplayBridge {
     private static final String TAG = "WebDisplayBridge";
-    private static final long CAPTURE_INTERVAL_MS = 100;
+    private static final long CAPTURE_INTERVAL_MS = 41;
 
     private static Context sContext;
     private static Activity sResumedActivity;

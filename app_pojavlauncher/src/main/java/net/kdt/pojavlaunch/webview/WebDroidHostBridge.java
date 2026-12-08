@@ -43,8 +43,8 @@ import java.util.Map;
 public final class WebDroidHostBridge {
     private static final String TAG = "WebDroidHostBridge";
     private static final int PORT = 17864;
-    private static final int MAX_WIDTH = 1280;
-    private static final int MAX_HEIGHT = 960;
+    private static final int MAX_WIDTH = 800;
+    private static final int MAX_HEIGHT = 600;
 
     private static boolean sStarted = false;
 
