@@ -682,10 +682,6 @@ public final class WebDisplayBridge {
         if (w <= 0 || h <= 0) {
             return null;
         }
-        int[] software = captureSoftware(handle, w, h);
-        if (software != null && !isMostlyBlack(software)) {
-            return software;
-        }
         if (Build.VERSION.SDK_INT >= 26 && handle.hardwareCooldown <= 0) {
             int[] hardware = captureHardware(handle, w, h);
             if (hardware != null && !isMostlyBlack(hardware)) {
@@ -694,6 +690,10 @@ public final class WebDisplayBridge {
             handle.hardwareCooldown = 20;
         } else if (handle.hardwareCooldown > 0) {
             handle.hardwareCooldown--;
+        }
+        int[] software = captureSoftware(handle, w, h);
+        if (software != null && !isMostlyBlack(software)) {
+            return software;
         }
         return software;
     }
