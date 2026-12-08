@@ -61,9 +61,26 @@ public final class WebDroidHostBridge {
     public static synchronized void start() {
         if (sStarted) return;
         sStarted = true;
+        hostLog("WebDroid host bridge started, waiting for mod server on port " + PORT);
         Thread thread = new Thread(WebDroidHostBridge::connectionLoop, "WebDroidHostBridge");
         thread.setDaemon(true);
         thread.start();
+    }
+
+    /** Best-effort diagnostic log in shared storage (games/Amethyst/webdroid_host.log), visible even when app Log lines are not captured in latestlog. */
+    private static void hostLog(String message) {
+        try {
+            java.io.File logFile = new java.io.File(net.kdt.pojavlaunch.Tools.DIR_GAME_HOME, "webdroid_host.log");
+            java.io.File parent = logFile.getParentFile();
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            String line = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+                    .format(new java.util.Date()) + " " + message + "\n";
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(logFile, true)) {
+                out.write(line.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        } catch (Throwable ignored) {
+        }
+        Log.i(TAG, message);
     }
 
     private static void connectionLoop() {
@@ -71,7 +88,7 @@ public final class WebDroidHostBridge {
             try {
                 runSession();
             } catch (Throwable t) {
-                Log.i(TAG, "WebDroid session ended: " + t);
+                hostLog("WebDroid session ended: " + t);
             }
             try {
                 Thread.sleep(1000);
@@ -82,9 +99,26 @@ public final class WebDroidHostBridge {
         }
     }
 
+    private static Socket connectToModServer() throws IOException {
+        // The mod JVM and the host app may disagree on loopback family
+        // (127.0.0.1 vs ::1); try both explicitly.
+        String[] candidates = {"127.0.0.1", "::1"};
+        IOException lastError = null;
+        for (String host : candidates) {
+            try {
+                Socket socket = new Socket();
+                socket.connect(new InetSocketAddress(InetAddress.getByName(host), PORT), 2000);
+                hostLog("Connected to WebDroid bridge at " + host + ":" + PORT);
+                return socket;
+            } catch (IOException e) {
+                lastError = e;
+            }
+        }
+        throw lastError != null ? lastError : new IOException("Could not connect to WebDroid bridge");
+    }
+
     private static void runSession() throws IOException {
-        Socket socket = new Socket();
-        socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), PORT), 2000);
+        Socket socket = connectToModServer();
         socket.setTcpNoDelay(true);
         DataOutputStream out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
         DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
@@ -99,7 +133,7 @@ public final class WebDroidHostBridge {
             closeQuietly(socket);
             return;
         }
-        Log.i(TAG, "WebDroid host connected (READY)");
+        hostLog("WebDroid host connected (READY)");
         Thread frameSender = new Thread(() -> frameLoop(browsers, out, sendLock, sessionActive), "WebDroidFrameSender");
         frameSender.setDaemon(true);
         frameSender.start();
@@ -236,7 +270,7 @@ public final class WebDroidHostBridge {
         if (url != null && !url.isEmpty() && !"about:blank".equals(url)) {
             WebDisplayBridge.loadUrl(bridgeId, url);
         }
-        Log.i(TAG, "Created WebView browser protocolId=" + protocolId + " bridgeId=" + bridgeId
+        hostLog("Created WebView browser protocolId=" + protocolId + " bridgeId=" + bridgeId
                 + " size=" + clamped[0] + "x" + clamped[1] + " url=" + url);
     }
 
@@ -280,7 +314,12 @@ public final class WebDroidHostBridge {
                         out.write(bgra);
                         out.flush();
                     }
+                    boolean firstFrame = browser.lastSentFrame < 0;
                     browser.lastSentFrame = version;
+                    if (firstFrame) {
+                        hostLog("Sent first frame for protocol id " + entry.getKey()
+                                + " (" + browser.width + "x" + browser.height + ")");
+                    }
                 }
                 Thread.sleep(100);
             } catch (Throwable t) {
