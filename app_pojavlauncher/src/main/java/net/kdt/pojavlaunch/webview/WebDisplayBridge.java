@@ -71,6 +71,11 @@ public final class WebDisplayBridge {
         return sContext != null;
     }
 
+    /** Start listening for the WebDroid mod's bridge server (no-op if already started). */
+    public static void startWebDroidHost() {
+        WebDroidHostBridge.start();
+    }
+
     public static int createBrowser(int width, int height) {
         if (sContext == null || width <= 0 || height <= 0) return -1;
         final BrowserHandle handle = new BrowserHandle();
@@ -203,6 +208,27 @@ public final class WebDisplayBridge {
 
     public static void dispatchKeyRelease(int id, int vkKeyCode, int scanCode, int modifiers) {
         dispatchKey(id, vkKeyCode, KeyEvent.ACTION_UP);
+    }
+
+    public static void executeJavaScript(int id, String script) {
+        BrowserHandle handle = getHandle(id);
+        if (handle == null || script == null) return;
+        sHandler.post(() -> {
+            if (handle.webView != null) handle.webView.evaluateJavascript(script, null);
+        });
+    }
+
+    public static void setFocused(int id, boolean focused) {
+        BrowserHandle handle = getHandle(id);
+        if (handle == null) return;
+        sHandler.post(() -> {
+            if (handle.webView == null) return;
+            if (focused) {
+                handle.webView.requestFocus();
+            } else {
+                handle.webView.clearFocus();
+            }
+        });
     }
 
     public static void dispatchKeyTyped(int id, char character) {
