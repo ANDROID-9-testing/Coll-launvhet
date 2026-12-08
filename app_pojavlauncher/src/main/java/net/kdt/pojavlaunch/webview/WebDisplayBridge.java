@@ -611,7 +611,11 @@ public final class WebDisplayBridge {
     private static int[] captureHardware(BrowserHandle handle, int w, int h) {
         Bitmap hardwareBitmap = null;
         try {
-            hardwareBitmap = handle.webView.createHardwareBitmap();
+            // View.createHardwareBitmap() (API 26) invoked reflectively
+            // so this compiles against the project's compile SDK.
+            java.lang.reflect.Method createHardwareBitmap =
+                    View.class.getMethod("createHardwareBitmap");
+            hardwareBitmap = (Bitmap) createHardwareBitmap.invoke(handle.webView);
             if (hardwareBitmap == null || hardwareBitmap.getWidth() != w
                     || hardwareBitmap.getHeight() != h) {
                 return null;
@@ -623,9 +627,7 @@ public final class WebDisplayBridge {
                 handle.hardwareBuffer = buffer;
             }
             buffer.clear();
-            if (!hardwareBitmap.copyPixelsToBuffer(buffer)) {
-                return null;
-            }
+            hardwareBitmap.copyPixelsToBuffer(buffer);
             buffer.rewind();
             int[] pixels = new int[w * h];
             for (int i = 0; i < pixels.length; i++) {
