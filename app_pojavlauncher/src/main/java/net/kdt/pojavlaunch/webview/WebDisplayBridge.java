@@ -79,10 +79,15 @@ public final class WebDisplayBridge {
             + "c.setAttribute('data-sunshine-mirror','1');"
             + "c.style.cssText='position:fixed;pointer-events:none;background:transparent;z-index:2147483647;';"
             + "document.documentElement.appendChild(c);}"
-            + "if(c.width!==v.videoWidth||c.height!==v.videoHeight){c.width=v.videoWidth;c.height=v.videoHeight;}"
+            + "var dpr=window.devicePixelRatio||1;"
+            + "var bw=Math.max(2,Math.round(r.width*dpr)),bh=Math.max(2,Math.round(r.height*dpr));"
+            + "if(c.width!==bw||c.height!==bh){c.width=bw;c.height=bh;}"
             + "c.style.left=r.left+'px';c.style.top=r.top+'px';"
             + "c.style.width=r.width+'px';c.style.height=r.height+'px';"
-            + "try{c.getContext('2d').drawImage(v,0,0,c.width,c.height);dbg['s'+i]='ok';}"
+            + "try{var x=c.getContext('2d');var sc=Math.min(bw/v.videoWidth,bh/v.videoHeight);"
+            + "var dw=v.videoWidth*sc,dh=v.videoHeight*sc;"
+            + "x.drawImage(v,(bw-dw)/2,(bh-dh)/2,dw,dh);"
+            + "v.style.setProperty('visibility','hidden','important');dbg['s'+i]='ok';}"
             + "catch(e){dbg['s'+i]='err:'+(e&&e.name?e.name:'?');}}"
             + "return JSON.stringify(dbg);})();";
 
