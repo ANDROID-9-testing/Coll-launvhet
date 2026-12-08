@@ -1,19 +1,25 @@
 package net.kdt.pojavlaunch.webview;
 
+import android.app.Activity;
+import android.app.Application;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.FrameLayout;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,6 +47,7 @@ public final class WebDisplayBridge {
     private static final long CAPTURE_INTERVAL_MS = 200;
 
     private static Context sContext;
+    private static Activity sResumedActivity;
     private static Handler sHandler;
     private static final Map<Integer, BrowserHandle> sBrowsers = new HashMap<>();
     private static int sNextId = 1;
@@ -64,6 +71,47 @@ public final class WebDisplayBridge {
         if (sContext == null) {
             sContext = context.getApplicationContext();
             sHandler = new Handler(Looper.getMainLooper());
+            // Track the resumed activity so WebViews can be attached to a
+            // real window (required for video frames to be composited;
+            // purely off-screen WebViews capture black for <video>).
+            sContext.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+                @Override
+                public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
+                }
+
+                @Override
+                public void onActivityStarted(Activity activity) {
+                }
+
+                @Override
+                public void onActivityResumed(Activity activity) {
+                    synchronized (WebDisplayBridge.class) {
+                        sResumedActivity = activity;
+                    }
+                }
+
+                @Override
+                public void onActivityPaused(Activity activity) {
+                    synchronized (WebDisplayBridge.class) {
+                        if (sResumedActivity == activity) sResumedActivity = null;
+                    }
+                }
+
+                @Override
+                public void onActivityStopped(Activity activity) {
+                }
+
+                @Override
+                public void onActivitySaveInstanceState(Activity activity, Bundle outState) {
+                }
+
+                @Override
+                public void onActivityDestroyed(Activity activity) {
+                    synchronized (WebDisplayBridge.class) {
+                        if (sResumedActivity == activity) sResumedActivity = null;
+                    }
+                }
+            });
         }
     }
 
@@ -132,6 +180,11 @@ public final class WebDisplayBridge {
         if (handle == null) return;
         sHandler.post(() -> {
             if (handle.webView != null) {
+                try {
+                    ViewGroup parent = (ViewGroup) handle.webView.getParent();
+                    if (parent != null) parent.removeView(handle.webView);
+                } catch (Throwable ignored) {
+                }
                 handle.webView.onPause();
                 handle.webView.destroy();
                 handle.webView = null;
@@ -285,7 +338,11 @@ public final class WebDisplayBridge {
     }
 
     private static WebView createWebView(int width, int height) {
-        WebView webView = new WebView(sContext);
+        Activity activity;
+        synchronized (WebDisplayBridge.class) {
+            activity = sResumedActivity;
+        }
+        WebView webView = new WebView(activity != null ? activity : sContext);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -298,6 +355,21 @@ public final class WebDisplayBridge {
         webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         layoutWebView(webView, width, height);
         webView.resumeTimers();
+        if (activity != null) {
+            // Attach under the game content (index 0 = bottom of the decor
+            // hierarchy): the window-attached WebView gets real compositor
+            // frames (including <video> surfaces, which stay black when the
+            // WebView is detached/off-screen).
+            try {
+                ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
+                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height);
+                params.gravity = Gravity.TOP | Gravity.LEFT;
+                decor.addView(webView, 0, params);
+                Log.i(TAG, "Attached WebView to activity window");
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed to attach WebView to activity window", t);
+            }
+        }
         return webView;
     }
 
