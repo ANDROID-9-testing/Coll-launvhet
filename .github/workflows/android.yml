@@ -130,9 +130,19 @@ jobs:
             rm -f "$stage/META-INF"/*.SF "$stage/META-INF"/*.RSA "$stage/META-INF"/*.MF
             unsigned="$RUNNER_TEMP/sunshine-$abi-unsigned.apk"
             (cd "$stage" && zip -q -r "$unsigned" .)
+            # Android requires resources.arsc and native libraries to be
+            # STORED (uncompressed); a plain re-zip deflates them and the
+            # package manager then rejects the APK ("App not installed",
+            # seen on Android 13 in release #44). Rewrite those entries
+            # in place with stored (zip -0) copies before aligning.
+            (cd "$stage" && find resources.arsc lib -type f | zip -q -0 "$unsigned" -@)
             "${BUILD_TOOLS}zipalign" -f -p 4 "$unsigned" "$RUNNER_TEMP/sunshine-$abi-aligned.apk"
             "${BUILD_TOOLS}apksigner" sign --ks app_pojavlauncher/debug.keystore --ks-pass pass:android --key-pass pass:android --out "out/sunshine-launcher-$abi.apk" "$RUNNER_TEMP/sunshine-$abi-aligned.apk"
             "${BUILD_TOOLS}apksigner" verify "out/sunshine-launcher-$abi.apk"
+            if unzip -v "out/sunshine-launcher-$abi.apk" | grep -E "resources\.arsc|lib/$abi/[^ ]+\.so" | grep -q Defl; then
+              echo "ERROR: resources.arsc/.so entries are compressed in the $abi APK"
+              exit 1
+            fi
             ls -lh "out/sunshine-launcher-$abi.apk"
           done
 
