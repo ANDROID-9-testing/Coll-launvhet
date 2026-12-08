@@ -7,26 +7,28 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Socket client for the Sunshine Launcher WebView host, speaking the same
- * localhost protocol as DNA Mobile's WebDroid mod (reverse-engineered from
- * its jar): connect to 127.0.0.1:17864, handshake {@code WDBRIDGE/1} /
- * {@code READY}, then commands (opcodes 1,3,4,5,6,7,8,9,10,11) one way and
- * BGRA frames (opcode 100, max 1024x768) the other.
+ * Socket server side of the Sunshine WebView host protocol — the same wire
+ * protocol DNA Mobile's WebDroid mod uses (reverse-engineered from its jar):
+ * this mod listens on loopback port 17864, the Sunshine Launcher host
+ * connects, sends {@code WDBRIDGE/1} and expects {@code READY}, then this
+ * side sends commands (create/navigate/resize/js/mouse/key/wheel/focus,
+ * opcodes 1/3/4/5/6/7/8/9/10/11) and receives BGRA frames (opcode 100)
+ * from the host's Android WebViews.
  *
- * <p>This replaces the earlier self-contained reflective-WebView backend:
- * the launcher host now owns all WebViews (one implementation serving every
- * Minecraft version), and this stub is a thin protocol client that works
- * identically on 1.21.1 and newer. Outside Sunshine Launcher nothing
- * connects and browsers simply stay blank.
+ * <p>Every hop is logged with the {@code [SunshineMCEF]} prefix to the game
+ * log so failures can be localized: no "connected" line = host never
+ * connected; "Frame received" missing = host capture/transport problem;
+ * frame received but screen black = GL upload problem (logged by the
+ * renderer).
  */
 public final class BridgeClient {
     private static final int PORT = 17864;
@@ -44,26 +46,27 @@ public final class BridgeClient {
 
     private static class BrowserState {
         final int protocolId;
-        final int requestedWidth;
-        final int requestedHeight;
         volatile String url = "about:blank";
+        volatile int width;
+        volatile int height;
         volatile byte[] bgra;
         volatile int frameWidth;
         volatile int frameHeight;
         volatile long frameVersion;
+        boolean loggedFirstFrame;
 
         BrowserState(int protocolId, int width, int height) {
             this.protocolId = protocolId;
-            this.requestedWidth = width;
-            this.requestedHeight = height;
+            this.width = width;
+            this.height = height;
         }
     }
 
-    private interface WriterOp {
-        void write(DataOutputStream out) throws IOException;
+    private BridgeClient() {
     }
 
-    private BridgeClient() {
+    private static void log(String message) {
+        System.out.println("[SunshineMCEF] " + message);
     }
 
     public static int createBrowser(int width, int height) {
@@ -71,6 +74,7 @@ public final class BridgeClient {
         int id = NEXT_ID.getAndIncrement();
         BrowserState state = new BrowserState(id, width, height);
         BROWSERS.put(id, state);
+        log("createBrowser #" + id + " " + width + "x" + height);
         sendCreate(state);
         return id;
     }
@@ -80,6 +84,7 @@ public final class BridgeClient {
         if (state == null) return;
         String target = url == null ? "about:blank" : url;
         state.url = target;
+        log("navigate #" + id + " -> " + target);
         send(out -> {
             out.writeByte(4);
             out.writeInt(id);
@@ -96,7 +101,10 @@ public final class BridgeClient {
     }
 
     public static void resizeBrowser(int id, int width, int height) {
-        if (BROWSERS.get(id) == null) return;
+        BrowserState state = BROWSERS.get(id);
+        if (state == null) return;
+        state.width = width;
+        state.height = height;
         send(out -> {
             out.writeByte(5);
             out.writeInt(id);
@@ -179,6 +187,14 @@ public final class BridgeClient {
         });
     }
 
+    public static void setKeyboardFocus(int id, boolean focused) {
+        send(out -> {
+            out.writeByte(11);
+            out.writeInt(id);
+            out.writeBoolean(focused);
+        });
+    }
+
     /** Latest frame converted BGRA -> ARGB ints, or null if no frame yet. */
     public static int[] getPixels(int id) {
         BrowserState state = BROWSERS.get(id);
@@ -210,55 +226,72 @@ public final class BridgeClient {
         return state != null ? state.frameHeight : 0;
     }
 
-    // ---------- connection management ----------
+    // ---------- server loop (mod side listens, host connects) ----------
+
+    private interface WriterOp {
+        void write(DataOutputStream out) throws IOException;
+    }
 
     private static synchronized void ensureStarted() {
         if (started) return;
         started = true;
-        Thread thread = new Thread(BridgeClient::connectionLoop, "SunshineMCEF-BridgeClient");
+        Thread thread = new Thread(BridgeClient::serverLoop, "SunshineMCEF-BridgeServer");
         thread.setDaemon(true);
         thread.start();
     }
 
-    private static void connectionLoop() {
+    private static void serverLoop() {
         while (true) {
+            ServerSocket serverSocket = null;
             try {
-                runSession();
+                serverSocket = new ServerSocket();
+                serverSocket.setReuseAddress(true);
+                serverSocket.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), PORT));
+                log("Bridge listening on localhost:" + PORT + " (Sunshine WebView host required)");
+                Socket socket = serverSocket.accept();
+                handleSession(socket);
             } catch (Throwable t) {
-                System.out.println("[SunshineMCEF] Bridge session ended: " + t);
-            }
-            try {
-                Thread.sleep(1000);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return;
+                log("Bridge server loop error: " + t);
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            } finally {
+                if (serverSocket != null) {
+                    try {
+                        serverSocket.close();
+                    } catch (IOException ignored) {
+                    }
+                }
             }
         }
     }
 
-    private static void runSession() throws IOException {
-        Socket socket = new Socket();
-        socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), PORT), 5000);
+    private static void handleSession(Socket socket) throws IOException {
         socket.setTcpNoDelay(true);
-        DataOutputStream out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
         DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
+        DataOutputStream out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
         try {
-            out.writeUTF("WDBRIDGE/1");
-            out.flush();
+            socket.setSoTimeout(5000);
             String greeting = in.readUTF();
-            if (!"READY".equals(greeting)) {
-                throw new IOException("Unexpected bridge greeting: " + greeting);
+            if (!"WDBRIDGE/1".equals(greeting)) {
+                log("Bad bridge greeting: " + greeting);
+                return;
             }
             synchronized (SEND_LOCK) {
                 connectedSocket = socket;
                 writer = out;
-                // (Re)create every browser registered before this connection.
+                out.writeUTF("READY");
+                out.flush();
+                log("Sunshine WebView host connected");
                 for (BrowserState state : new ArrayList<>(BROWSERS.values())) {
                     writeCreate(out, state);
                 }
                 out.flush();
             }
-            System.out.println("[SunshineMCEF] Connected to Sunshine WebView host");
+            socket.setSoTimeout(0);
             while (true) {
                 int opcode = in.readUnsignedByte();
                 if (opcode != 100) {
@@ -279,6 +312,12 @@ public final class BridgeClient {
                     state.frameWidth = w;
                     state.frameHeight = h;
                     state.frameVersion++;
+                    if (!state.loggedFirstFrame) {
+                        state.loggedFirstFrame = true;
+                        log("Frame #1 received for browser #" + id + ": " + w + "x" + h + " (" + len + " bytes)");
+                    } else if (state.frameVersion % 100 == 0) {
+                        log("Frame #" + state.frameVersion + " for browser #" + id + ": " + w + "x" + h);
+                    }
                 }
             }
         } finally {
@@ -292,6 +331,7 @@ public final class BridgeClient {
                 socket.close();
             } catch (IOException ignored) {
             }
+            log("Sunshine WebView host disconnected");
         }
     }
 
@@ -303,21 +343,19 @@ public final class BridgeClient {
         out.writeByte(1);
         out.writeInt(state.protocolId);
         out.writeUTF(state.url == null ? "about:blank" : state.url);
-        out.writeInt(state.requestedWidth);
-        out.writeInt(state.requestedHeight);
+        out.writeInt(state.width);
+        out.writeInt(state.height);
         out.writeBoolean(false);
     }
 
     private static void send(WriterOp op) {
-        if (writer == null) return;
         synchronized (SEND_LOCK) {
             if (writer == null) return;
             try {
                 op.write(writer);
                 writer.flush();
             } catch (IOException e) {
-                // Break the session so the reader loop reconnects and
-                // recreates browsers on the new connection.
+                log("Bridge write failed (disconnecting): " + e);
                 Socket socket = connectedSocket;
                 if (socket != null) {
                     try {

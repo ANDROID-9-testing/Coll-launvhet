@@ -414,7 +414,17 @@ public final class WebDisplayBridge {
                 handle.bitmap.getPixels(pixels, 0, handle.width, 0, 0, handle.width, handle.height);
                 handle.pixels = pixels;
                 if (handle.frameVersion == 0) {
-                    Log.i(TAG, "Captured first WebView frame " + handle.width + "x" + handle.height);
+                    int opaqueBlack = 0, transparent = 0, sampled = 0;
+                    for (int i = 0; i < pixels.length && sampled < 4096; i += 997, sampled++) {
+                        int p = pixels[i];
+                        if ((p >>> 24) == 0) transparent++;
+                        else if ((p & 0xFFFFFF) == 0) opaqueBlack++;
+                    }
+                    String classification = sampled == 0 ? "no samples"
+                            : String.format(java.util.Locale.US, "opaqueBlack=%.0f%% transparent=%.0f%%",
+                                    opaqueBlack * 100f / sampled, transparent * 100f / sampled);
+                    Log.i(TAG, "Captured first WebView frame " + handle.width + "x" + handle.height + " (" + classification + ")");
+                    WebDroidHostBridge.hostLog("First WebView capture " + handle.width + "x" + handle.height + ": " + classification);
                 }
                 handle.frameVersion++;
             } catch (Throwable t) {

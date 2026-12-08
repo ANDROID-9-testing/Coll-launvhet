@@ -68,7 +68,7 @@ public final class WebDroidHostBridge {
     }
 
     /** Best-effort diagnostic log in shared storage (games/Amethyst/webdroid_host.log), visible even when app Log lines are not captured in latestlog. */
-    private static void hostLog(String message) {
+    static void hostLog(String message) {
         try {
             java.io.File logFile = new java.io.File(net.kdt.pojavlaunch.Tools.DIR_GAME_HOME, "webdroid_host.log");
             java.io.File parent = logFile.getParentFile();

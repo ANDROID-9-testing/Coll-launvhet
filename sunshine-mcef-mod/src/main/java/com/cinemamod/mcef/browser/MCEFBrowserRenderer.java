@@ -16,6 +16,8 @@ public class MCEFBrowserRenderer {
     private final MCEFBrowser browser;
     private int glTextureId;
     private long lastUploadedFrame = -1;
+    private boolean loggedWaiting;
+    private boolean loggedFirstUpload;
 
     public MCEFBrowserRenderer(MCEFBrowser browser) {
         this.browser = browser;
@@ -34,6 +36,14 @@ public class MCEFBrowserRenderer {
             if (pixels != null && frameWidth > 0 && pixels.length == frameWidth * frameHeight) {
                 uploadFrame(pixels, frameWidth, frameHeight);
                 lastUploadedFrame = frameVersion;
+                if (!loggedFirstUpload) {
+                    loggedFirstUpload = true;
+                    System.out.println("[SunshineMCEF] Uploaded first frame to GL texture "
+                            + frameWidth + "x" + frameHeight + " (browser #" + browser.bridgeId + ")");
+                }
+            } else if (!loggedWaiting) {
+                loggedWaiting = true;
+                System.out.println("[SunshineMCEF] Waiting for first frame from host (browser #" + browser.bridgeId + ")");
             }
         }
         return glTextureId;
