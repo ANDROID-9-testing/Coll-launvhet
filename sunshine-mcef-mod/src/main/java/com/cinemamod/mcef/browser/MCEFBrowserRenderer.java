@@ -28,18 +28,18 @@ public class MCEFBrowserRenderer {
         }
         long frameVersion = BridgeClient.getFrameVersion(browser.bridgeId);
         if (frameVersion != lastUploadedFrame) {
+            int frameWidth = BridgeClient.getFrameWidth(browser.bridgeId);
+            int frameHeight = BridgeClient.getFrameHeight(browser.bridgeId);
             int[] pixels = BridgeClient.getPixels(browser.bridgeId);
-            if (pixels != null && pixels.length == browser.width * browser.height) {
-                uploadFrame(pixels);
+            if (pixels != null && frameWidth > 0 && pixels.length == frameWidth * frameHeight) {
+                uploadFrame(pixels, frameWidth, frameHeight);
                 lastUploadedFrame = frameVersion;
             }
         }
         return glTextureId;
     }
 
-    private void uploadFrame(int[] argbPixels) {
-        int width = browser.width;
-        int height = browser.height;
+    private void uploadFrame(int[] argbPixels, int width, int height) {
         ByteBuffer rgba = BufferUtils.createByteBuffer(width * height * 4);
         // WebView captures are top-left origin; GL textures are bottom-left,
         // so upload rows bottom-to-top.

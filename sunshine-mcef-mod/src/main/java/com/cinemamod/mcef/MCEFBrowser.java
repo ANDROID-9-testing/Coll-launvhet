@@ -34,10 +34,7 @@ public class MCEFBrowser {
     }
 
     public void executeJavaScript(String code, String frame, int startLine) {
-        // JavaScript runs inside the WebView itself via the bridge; executing
-        // arbitrary JS from here is intentionally unsupported in v1 (the
-        // audio-pause snippet WebDisplays injects is a no-op on WebView,
-        // whose media can simply be heard/not heard at device level).
+        if (bridgeId >= 0) BridgeClient.executeJavaScript(bridgeId, code);
     }
 
     public void executeJavaScript(String code) {
