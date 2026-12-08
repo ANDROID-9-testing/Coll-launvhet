@@ -346,6 +346,18 @@ public final class WebDisplayBridge {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        // Desktop mode (like desktop Chrome's "Desktop site" toggle):
+        // without this, sites serve their mobile layout / a narrow
+        // viewport to the WebView's mobile user-agent, which looks
+        // broken and portrait-cropped on landscape in-game screens.
+        // A desktop UA (no "Mobile" token) plus wide viewport +
+        // overview scaling makes pages lay out at desktop width and
+        // scale to fit the screen, in landscape.
+        settings.setUserAgentString("Mozilla/5.0 (X11; Linux x86_64) "
+                + "AppleWebKit/537.36 (KHTML, like Gecko) "
+                + "Chrome/124.0.0.0 Safari/537.36");
+        settings.setUseWideViewPort(true);
+        settings.setLoadWithOverviewMode(true);
         settings.setLoadsImagesAutomatically(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         webView.setFocusable(true);
