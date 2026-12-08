@@ -1,0 +1,16 @@
+[
+  {
+    "modid": "mcef",
+    "name": "MCEF (Sunshine WebView)",
+    "description": "Sunshine Launcher WebView backend for WebDisplays on Minecraft 1.12.2 Forge. In-world browsers render through the Android System WebView in the Sunshine Launcher host process instead of a downloaded Chromium/CEF runtime. API-compatible with Montoyo MCEF 1.11; install this INSTEAD of the real MCEF mod (same modid 'mcef').",
+    "version": "1.12.2-1.11",
+    "mcversion": "1.12.2",
+    "url": "https://github.com/ANDROID-9-testing/Sunshine-Launcher",
+    "updateUrl": "",
+    "authorList": ["Sunshine Launcher"],
+    "credits": "Signatures compatible with Montoyo MCEF (https://github.com/montoyo/mcef) for use by WebDisplays 1.12.2. Rendering/input via the Sunshine Launcher Android WebView host bridge.",
+    "logoFile": "",
+    "screenshots": [],
+    "dependencies": []
+  }
+]
