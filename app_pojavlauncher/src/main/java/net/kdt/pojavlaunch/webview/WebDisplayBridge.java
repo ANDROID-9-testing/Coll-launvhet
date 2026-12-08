@@ -27,6 +27,7 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -629,13 +630,20 @@ public final class WebDisplayBridge {
             buffer.clear();
             hardwareBitmap.copyPixelsToBuffer(buffer);
             buffer.rewind();
+            buffer.order(ByteOrder.nativeOrder());
             int[] pixels = new int[w * h];
+            // Bulk readback (one native copy) + in-place R/B swap loop
+            // over ints. Per-byte ByteBuffer.get() here measured
+            // ~140ms/frame at 1024x672 on a low-end Adreno — the main
+            // cause of capture stalls / choppy pacing despite a high
+            // game FPS counter.
+            buffer.asIntBuffer().get(pixels);
             for (int i = 0; i < pixels.length; i++) {
-                int r = buffer.get() & 0xFF;
-                int g = buffer.get() & 0xFF;
-                int b = buffer.get() & 0xFF;
-                int a = buffer.get() & 0xFF;
-                pixels[i] = (a << 24) | (r << 16) | (g << 8) | b;
+                int p = pixels[i];
+                pixels[i] = (p & 0xFF000000)
+                        | ((p & 0x000000FF) << 16)
+                        | (p & 0x0000FF00)
+                        | ((p >> 16) & 0x000000FF);
             }
             return pixels;
         } catch (Throwable t) {
