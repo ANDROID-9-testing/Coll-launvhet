@@ -74,7 +74,7 @@ public final class WebDisplayBridge {
             // Track the resumed activity so WebViews can be attached to a
             // real window (required for video frames to be composited;
             // purely off-screen WebViews capture black for <video>).
-            sContext.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+            ((Application) sContext).registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
                 @Override
                 public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
                 }
