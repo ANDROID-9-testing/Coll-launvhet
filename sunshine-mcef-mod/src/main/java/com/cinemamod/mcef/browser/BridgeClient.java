@@ -32,9 +32,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class BridgeClient {
     private static final int PORT = 17864;
-    private static final int MAX_WIDTH = 1024;
-    private static final int MAX_HEIGHT = 768;
-    private static final int MAX_FRAME_BYTES = 3 * 1024 * 1024;
+    private static final int MAX_WIDTH = 1280;
+    private static final int MAX_HEIGHT = 960;
+    private static final int MAX_FRAME_BYTES = 6 * 1024 * 1024;
 
     private static final AtomicInteger NEXT_ID = new AtomicInteger(1);
     private static final Map<Integer, BrowserState> BROWSERS = new ConcurrentHashMap<>();

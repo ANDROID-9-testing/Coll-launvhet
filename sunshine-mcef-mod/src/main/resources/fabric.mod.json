@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "mcef",
-  "version": "2.2.0",
+  "version": "1.2.1",
   "name": "MCEF (Sunshine WebView)",
   "description": "API-compatible MCEF replacement for Android: browsers are rendered by the built-in Android System WebView via Sunshine Launcher instead of a downloaded Chromium/CEF runtime. Drop-in for WebDisplays on Sunshine Launcher.",
   "authors": [
