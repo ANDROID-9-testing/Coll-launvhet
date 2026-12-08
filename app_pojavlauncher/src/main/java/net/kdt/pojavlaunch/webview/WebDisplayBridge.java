@@ -26,6 +26,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -67,6 +68,9 @@ public final class WebDisplayBridge {
         volatile int[] pixels;
         volatile long frameVersion;
         long downTime;
+        ByteBuffer hardwareBuffer;
+        int hardwareBlackStreak;
+        int hardwareCooldown;
     }
 
     private WebDisplayBridge() {
@@ -205,8 +209,22 @@ public final class WebDisplayBridge {
         handle.pixels = new int[width * height];
         handle.bitmap = null;
         handle.canvas = null;
+        handle.hardwareBlackStreak = 0;
+        handle.hardwareCooldown = 0;
         sHandler.post(() -> {
-            if (handle.webView != null) layoutWebView(handle.webView, width, height);
+            if (handle.webView != null) {
+                layoutWebView(handle.webView, width, height);
+                handle.webView.scrollTo(0, 0);
+                // The overview (fit-to-width) scale is computed at load
+                // time for the initial 800x600 browser size. After a
+                // resize to the real screen resolution, reload so the
+                // scale is recomputed for the final size; otherwise the
+                // page stays scaled/offset from the initial size and
+                // looks off-center with blank space on the screen.
+                if (handle.webView.getUrl() != null) {
+                    handle.webView.reload();
+                }
+            }
         });
     }
 
@@ -387,9 +405,12 @@ public final class WebDisplayBridge {
         });
         webView.setFocusable(true);
         webView.setFocusableInTouchMode(true);
-        // Off-screen WebViews often capture as black with hardware
-        // acceleration; a software layer makes draw() to a bitmap reliable.
-        webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        // Hardware layer: capture now tries a hardware bitmap first
+        // (which includes composited <video> layers that a software
+        // draw() capture misses, leaving the video black) and falls
+        // back to a software draw. A forced software layer also makes
+        // the whole page CPU-rasterized every frame, adding lag.
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         layoutWebView(webView, width, height);
         webView.resumeTimers();
         if (activity != null) {
@@ -548,6 +569,114 @@ public final class WebDisplayBridge {
         sHandler.postDelayed(WebDisplayBridge::captureAllOnMainThread, CAPTURE_INTERVAL_MS);
     }
 
+    /**
+     * Captures one frame: tries a hardware bitmap first (its readback
+     * includes composited &lt;video&gt; layers, which software draw()
+     * capture misses — the video area stays black while audio and
+     * page UI work), falling back to the software draw path. A
+     * mostly-black hardware frame triggers the fallback; after a
+     * few consecutive black hardware frames the hardware path is
+     * skipped for a while so it does not double capture cost.
+     */
+    private static int[] capturePixels(BrowserHandle handle) {
+        int w = handle.width;
+        int h = handle.height;
+        if (w <= 0 || h <= 0) {
+            return null;
+        }
+        if (Build.VERSION.SDK_INT >= 26 && handle.hardwareCooldown <= 0) {
+            int[] hardware = captureHardware(handle, w, h);
+            if (hardware != null) {
+                if (!isMostlyBlack(hardware)) {
+                    handle.hardwareBlackStreak = 0;
+                    return hardware;
+                }
+                handle.hardwareBlackStreak++;
+                if (handle.hardwareBlackStreak >= 3) {
+                    handle.hardwareCooldown = 20;
+                    handle.hardwareBlackStreak = 0;
+                }
+                Log.i(TAG, "Hardware capture mostly black; using software draw");
+            } else {
+                // Hardware readback unavailable here; do not retry
+                // it (and pay its cost) on every frame.
+                handle.hardwareCooldown = 20;
+            }
+        } else if (handle.hardwareCooldown > 0) {
+            handle.hardwareCooldown--;
+        }
+        return captureSoftware(handle, w, h);
+    }
+
+    private static int[] captureHardware(BrowserHandle handle, int w, int h) {
+        Bitmap hardwareBitmap = null;
+        try {
+            hardwareBitmap = handle.webView.createHardwareBitmap();
+            if (hardwareBitmap == null || hardwareBitmap.getWidth() != w
+                    || hardwareBitmap.getHeight() != h) {
+                return null;
+            }
+            int needed = w * h * 4;
+            ByteBuffer buffer = handle.hardwareBuffer;
+            if (buffer == null || buffer.capacity() < needed) {
+                buffer = ByteBuffer.allocateDirect(needed);
+                handle.hardwareBuffer = buffer;
+            }
+            buffer.clear();
+            if (!hardwareBitmap.copyPixelsToBuffer(buffer)) {
+                return null;
+            }
+            buffer.rewind();
+            int[] pixels = new int[w * h];
+            for (int i = 0; i < pixels.length; i++) {
+                int r = buffer.get() & 0xFF;
+                int g = buffer.get() & 0xFF;
+                int b = buffer.get() & 0xFF;
+                int a = buffer.get() & 0xFF;
+                pixels[i] = (a << 24) | (r << 16) | (g << 8) | b;
+            }
+            return pixels;
+        } catch (Throwable t) {
+            Log.w(TAG, "Hardware bitmap capture unavailable; using software draw", t);
+            return null;
+        } finally {
+            if (hardwareBitmap != null) {
+                try {
+                    hardwareBitmap.recycle();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private static int[] captureSoftware(BrowserHandle handle, int w, int h) {
+        if (handle.bitmap == null || handle.bitmap.getWidth() != w
+                || handle.bitmap.getHeight() != h) {
+            handle.bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            handle.canvas = new Canvas(handle.bitmap);
+        }
+        handle.webView.draw(handle.canvas);
+        int[] pixels = new int[w * h];
+        handle.bitmap.getPixels(pixels, 0, w, 0, 0, w, h);
+        return pixels;
+    }
+
+    private static boolean isMostlyBlack(int[] pixels) {
+        if (pixels == null || pixels.length == 0) {
+            return true;
+        }
+        int step = Math.max(1, pixels.length / 4096);
+        int sampled = 0;
+        int black = 0;
+        for (int i = 0; i < pixels.length; i += step, sampled++) {
+            int p = pixels[i];
+            if ((p >>> 24) != 0 && (p & 0xFFFFFF) == 0) {
+                black++;
+            }
+        }
+        return sampled > 0 && black == sampled;
+    }
+
     private static void captureAllOnMainThread() {
         List<BrowserHandle> handles;
         synchronized (WebDisplayBridge.class) {
@@ -556,13 +685,8 @@ public final class WebDisplayBridge {
         for (BrowserHandle handle : handles) {
             try {
                 if (handle.webView == null) continue;
-                if (handle.bitmap == null || handle.bitmap.getWidth() != handle.width || handle.bitmap.getHeight() != handle.height) {
-                    handle.bitmap = Bitmap.createBitmap(handle.width, handle.height, Bitmap.Config.ARGB_8888);
-                    handle.canvas = new Canvas(handle.bitmap);
-                }
-                handle.webView.draw(handle.canvas);
-                int[] pixels = new int[handle.width * handle.height];
-                handle.bitmap.getPixels(pixels, 0, handle.width, 0, 0, handle.width, handle.height);
+                int[] pixels = capturePixels(handle);
+                if (pixels == null) continue;
                 handle.pixels = pixels;
                 if (handle.frameVersion == 0) {
                     int opaqueBlack = 0, transparent = 0, sampled = 0;

@@ -174,10 +174,10 @@ public class SunshineBrowser implements IBrowser {
         if (frameVersion != lastUploadedFrame) {
             int frameWidth = BridgeClient.getFrameWidth(bridgeId);
             int frameHeight = BridgeClient.getFrameHeight(bridgeId);
-            int[] pixels = BridgeClient.getPixels(bridgeId);
-            if (pixels != null && frameWidth > 0 && frameHeight > 0
-                    && pixels.length == frameWidth * frameHeight) {
-                uploadFrame(pixels, frameWidth, frameHeight);
+            byte[] bgra = BridgeClient.getBgra(bridgeId);
+            if (bgra != null && frameWidth > 0 && frameHeight > 0
+                    && bgra.length == frameWidth * frameHeight * 4) {
+                uploadFrame(bgra, frameWidth, frameHeight);
                 lastUploadedFrame = frameVersion;
                 loading = false;
                 if (!loggedFirstUpload) {
@@ -220,16 +220,18 @@ public class SunshineBrowser implements IBrowser {
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
     }
 
-    private void uploadFrame(int[] argbPixels, int width, int height) {
+    private void uploadFrame(byte[] bgraPixels, int width, int height) {
         ByteBuffer rgba = BufferUtils.createByteBuffer(width * height * 4);
-        // Host frames are top-to-bottom; upload in the same order so
-        // texcoord v=0 is the top row (Montoyo CEF paint semantics).
-        for (int i = 0; i < argbPixels.length; i++) {
-            int p = argbPixels[i];
-            rgba.put((byte) (p >>> 16));
-            rgba.put((byte) (p >>> 8));
-            rgba.put((byte) p);
-            rgba.put((byte) (p >>> 24));
+        // Host frames are BGRA, top-to-bottom; upload in the same order
+        // so texcoord v=0 is the top row (Montoyo CEF paint semantics).
+        // Direct BGRA->RGBA byte swap avoids the intermediate int[]
+        // conversion/allocation on the render thread (lag).
+        for (int i = 0; i < width * height; i++) {
+            int o = i * 4;
+            rgba.put(bgraPixels[o + 2]);
+            rgba.put(bgraPixels[o + 1]);
+            rgba.put(bgraPixels[o]);
+            rgba.put(bgraPixels[o + 3]);
         }
         rgba.flip();
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, glTextureId);

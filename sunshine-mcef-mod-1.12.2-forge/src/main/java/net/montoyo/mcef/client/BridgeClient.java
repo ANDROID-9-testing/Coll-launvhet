@@ -253,6 +253,12 @@ public final class BridgeClient {
         return argb;
     }
 
+    /** Latest BGRA frame bytes (no copy/conversion), or null if none yet. */
+    static byte[] getBgra(int id) {
+        BrowserState state = BROWSERS.get(Integer.valueOf(id));
+        return state != null ? state.bgra : null;
+    }
+
     static long getFrameVersion(int id) {
         BrowserState state = BROWSERS.get(Integer.valueOf(id));
         return state != null ? state.frameVersion : 0L;
