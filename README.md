@@ -100,6 +100,7 @@ If you need more control over the build process, follow these steps:
 * [x] Game surface zooming
 * [x] New input pipe rewritten to native code
 * [x] Rewritten entire controls system
+* [x] latest release 36+ have web display suport using web droid mods
 * [ ] More to come!
 
 ## Known Issues
