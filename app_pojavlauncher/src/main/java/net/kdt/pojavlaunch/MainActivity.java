@@ -457,7 +457,19 @@ public class MainActivity extends BaseActivity implements ControlButtonMenuListe
         // FIXME: Automatic detection should be based on provided hint GLFW_CONTEXT_VERSION_MAJOR and GLFW_CONTEXT_VERSION_MINOR
         // Autoselect renderer
         boolean hasAngelica = hasMods("angelica");
-        if (Tools.LOCAL_RENDERER == null) Tools.LOCAL_RENDERER = "opengles_mobileglues";
+        if (Tools.LOCAL_RENDERER == null) {
+            // Legacy versions (pre-1.17 release date) run best on GL4ES;
+            // newer versions default to MobileGlues.
+            boolean legacyVersion = false;
+            try {
+                String releaseTime = version.releaseTime;
+                if (releaseTime != null && releaseTime.length() >= 10) {
+                    legacyVersion = releaseTime.substring(0, 10).compareTo("2021-06-22") < 0;
+                }
+            } catch (Throwable ignored) {
+            }
+            Tools.LOCAL_RENDERER = legacyVersion ? "opengles2" : "opengles_mobileglues";
+        }
         // Angelica IS the FPE emulator
         if (hasAngelica) Tools.useSFPEW = false;
 
