@@ -12,6 +12,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
 import android.os.SystemClock;
+import android.util.Base64;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.InputDevice;
@@ -173,11 +174,12 @@ public final class WebDisplayBridge {
     public static void loadUrl(int id, String url) {
         BrowserHandle handle = getHandle(id);
         if (handle == null || url == null) return;
+        final String target = wrapDirectMediaUrl(url);
         sHandler.post(() -> {
             if (handle.webView != null) {
                 handle.webView.onResume();
                 handle.webView.resumeTimers();
-                handle.webView.loadUrl(url);
+                handle.webView.loadUrl(target);
             }
         });
     }
@@ -442,6 +444,57 @@ public final class WebDisplayBridge {
      *
      * @return true if the navigation was handled (do not load as-is)
      */
+    /**
+     * A raw media-file URL (.mp4/.webm/.m3u8/...) is not played as an
+     * in-page &lt;video&gt; by WebView: Chromium hands it to the native
+     * media viewer / a separate surface, which a visible WebView app
+     * displays fine but our behind-the-game capture cannot see
+     * (black screen; observed in r16 logs navigating straight to a
+     * .mp4). Wrap such URLs in a minimal HTML page with an in-page
+     * &lt;video autoplay controls&gt; element so playback goes through
+     * the capturable page-composited path (same as YouTube).
+     */
+    private static boolean isDirectMediaUrl(String url) {
+        if (url == null) {
+            return false;
+        }
+        String lower = url.toLowerCase(java.util.Locale.US);
+        int query = lower.indexOf('?');
+        if (query >= 0) {
+            lower = lower.substring(0, query);
+        }
+        int fragment = lower.indexOf('#');
+        if (fragment >= 0) {
+            lower = lower.substring(0, fragment);
+        }
+        return lower.endsWith(".mp4") || lower.endsWith(".webm")
+                || lower.endsWith(".mov") || lower.endsWith(".m4v")
+                || lower.endsWith(".3gp") || lower.endsWith(".mkv")
+                || lower.endsWith(".m3u8");
+    }
+
+    private static String wrapDirectMediaUrl(String url) {
+        if (!isDirectMediaUrl(url)) {
+            return url;
+        }
+        String escaped = url.replace("&", "&amp;")
+                .replace("\"", "&quot;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;");
+        String html = "<!DOCTYPE html><html><head>"
+                + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                + "<style>html,body{margin:0;padding:0;height:100%;background:#000}"
+                + "video{display:block;width:100%;height:100%;object-fit:contain;background:#000}</style>"
+                + "</head><body>"
+                + "<video controls autoplay loop playsinline src=\"" + escaped + "\"></video>"
+                + "<script>var v=document.querySelector('video');"
+                + "if(v){var p=v.play();if(p&&p.catch){p.catch(function(){});}}</script>"
+                + "</body></html>";
+        return "data:text/html;base64," + Base64.encodeToString(
+                html.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                Base64.NO_WRAP);
+    }
+
     private static boolean handleNavigation(WebView view, String url) {
         if (url == null) {
             return true;
@@ -455,6 +508,12 @@ public final class WebDisplayBridge {
         String scheme = uri.getScheme();
         if (scheme == null) {
             return false;
+        }
+        if ((scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
+                && isDirectMediaUrl(url)) {
+            Log.i(TAG, "Wrapping direct media link in <video> page: " + url);
+            view.loadUrl(wrapDirectMediaUrl(url));
+            return true;
         }
         if (scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https")
                 || scheme.equalsIgnoreCase("about")
@@ -474,7 +533,7 @@ public final class WebDisplayBridge {
             String target = intentHttpTarget(url);
             if (target != null) {
                 Log.i(TAG, "Rewriting intent link in WebView: " + url + " -> " + target);
-                view.loadUrl(target);
+                view.loadUrl(wrapDirectMediaUrl(target));
             } else {
                 Log.i(TAG, "Blocked intent link in WebView: " + url);
             }
