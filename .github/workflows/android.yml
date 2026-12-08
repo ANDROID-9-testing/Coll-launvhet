@@ -102,17 +102,50 @@ jobs:
         run: |
           # Build the launcher
           gradle :app_pojavlauncher:assembleDebug -PsunshineBuildNumber=${{ github.run_number }}
-          mv app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk out/sunshine-launcher-debug.apk
+          mv app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk out/sunshine-launcher-universal.apk
+
+      # Per-ABI slim APKs: strip other ABIs' native libs and Pojav-binpack
+      # runtime bins from the universal APK, then re-align + re-sign with the
+      # committed debug key so they install as updates over the universal.
+      - name: Build per-ABI APKs
+        run: |
+          set -e
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            case "$abi" in
+              arm64-v8a) keepbin="bin-arm64.tar.xz" ;;
+              armeabi-v7a) keepbin="bin-arm.tar.xz" ;;
+              x86) keepbin="bin-x86.tar.xz" ;;
+              x86_64) keepbin="bin-x86_64.tar.xz" ;;
+            esac
+            stage="$RUNNER_TEMP/apk-$abi"
+            mkdir -p "$stage"
+            unzip -q out/sunshine-launcher-universal.apk -d "$stage"
+            for other in arm64-v8a armeabi-v7a x86 x86_64; do
+              if [ "$other" != "$abi" ]; then rm -rf "$stage/lib/$other"; fi
+            done
+            for otherbin in bin-arm.tar.xz bin-arm64.tar.xz bin-x86.tar.xz bin-x86_64.tar.xz; do
+              if [ "$otherbin" != "$keepbin" ]; then find "$stage/assets" -name "$otherbin" -delete; fi
+            done
+            rm -f "$stage/META-INF"/*.SF "$stage/META-INF"/*.RSA "$stage/META-INF"/*.MF
+            unsigned="$RUNNER_TEMP/sunshine-$abi-unsigned.apk"
+            (cd "$stage" && zip -q -r "$unsigned" .)
+            "${BUILD_TOOLS}zipalign" -f -p 4 "$unsigned" "$RUNNER_TEMP/sunshine-$abi-aligned.apk"
+            "${BUILD_TOOLS}apksigner" sign --ks app_pojavlauncher/debug.keystore --ks-pass pass:android --key-pass pass:android --out "out/sunshine-launcher-$abi.apk" "$RUNNER_TEMP/sunshine-$abi-aligned.apk"
+            "${BUILD_TOOLS}apksigner" verify "out/sunshine-launcher-$abi.apk"
+            ls -lh "out/sunshine-launcher-$abi.apk"
+          done
 
       - name: Gen md5sums
         run: |
-          md5sum out/sunshine-launcher-debug.apk > out/sunshine-launcher-debug.md5
+          for f in out/*.apk; do md5sum "$f" > "${f%.apk}.md5"; done
+          ls -lh out/
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: sunshine-launcher-debug (recommended)
-          path: out/sunshine-launcher-debug.*
+          path: out/sunshine-launcher-*
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
@@ -124,4 +157,4 @@ jobs:
           generate_release_notes: true
           make_latest: true
           files: |
-            out/sunshine-launcher-debug.*
+            out/sunshine-launcher-*
