@@ -54,10 +54,6 @@ import java.util.concurrent.TimeUnit;
 public final class WebDisplayBridge {
     private static final String TAG = "WebDisplayBridge";
     private static final long CAPTURE_INTERVAL_MS = 41;
-    // Fixed WebView viewport so pages render consistently; the in-game
-    // screen block scales the captured frame to its own size.
-    private static final int VIEWPORT_W = 960;
-    private static final int VIEWPORT_H = 540;
 
     /**
      * Mirrors every &lt;video&gt; element into a fixed-position 2D canvas
@@ -81,7 +77,7 @@ public final class WebDisplayBridge {
             + "if(i===0){dbg.rw=Math.round(r.width);dbg.rh=Math.round(r.height);}"
             + "if(r.width<10||r.height<10){v.style.display='none';dbg['s'+i]='small';continue;}"
             + "var c=ex[i];if(!c){c=document.createElement('canvas');c.setAttribute('data-sunshine-mirror','1');"
-            + "c.style.cssText='position:fixed;pointer-events:none;background:black;z-index:2;';"
+            + "c.style.cssText='position:fixed;pointer-events:none;background:transparent;z-index:0;';"
             + "document.documentElement.appendChild(c);}"
             + "var dpr=window.devicePixelRatio||1;var bw=Math.max(2,Math.round(r.width*dpr)),bh=Math.max(2,Math.round(r.height*dpr));"
             + "if(c.width!==bw||c.height!==bh){c.width=bw;c.height=bh;}"
@@ -181,12 +177,10 @@ public final class WebDisplayBridge {
 
     public static int createBrowser(int width, int height) {
         if (sContext == null || width <= 0 || height <= 0) return -1;
-        final int vw = VIEWPORT_W;
-        final int vh = VIEWPORT_H;
         final BrowserHandle handle = new BrowserHandle();
-        handle.width = vw;
-        handle.height = vh;
-        handle.pixels = new int[vw * vh];
+        handle.width = width;
+        handle.height = height;
+        handle.pixels = new int[width * height];
         final int id;
         synchronized (WebDisplayBridge.class) {
             id = sNextId++;
@@ -195,7 +189,7 @@ public final class WebDisplayBridge {
         final CountDownLatch latch = new CountDownLatch(1);
         sHandler.post(() -> {
             try {
-                handle.webView = createWebView(vw, vh);
+                handle.webView = createWebView(width, height);
             } catch (Throwable t) {
                 Log.w(TAG, "Failed to create WebView", t);
             } finally {
@@ -253,24 +247,23 @@ public final class WebDisplayBridge {
     public static void resizeBrowser(int id, int width, int height) {
         BrowserHandle handle = getHandle(id);
         if (handle == null || width <= 0 || height <= 0) return;
-        // Keep a fixed viewport/capture size so pages render consistently;
-        // the in-game block scales the captured frame to fit.
-        final int vw = VIEWPORT_W;
-        final int vh = VIEWPORT_H;
-        handle.width = vw;
-        handle.height = vh;
-        handle.pixels = new int[vw * vh];
+        handle.width = width;
+        handle.height = height;
+        handle.pixels = new int[width * height];
         handle.bitmap = null;
         handle.canvas = null;
         handle.hardwareBlackStreak = 0;
         handle.hardwareCooldown = 0;
         sHandler.post(() -> {
             if (handle.webView != null) {
-                layoutWebView(handle.webView, vw, vh);
+                layoutWebView(handle.webView, width, height);
                 handle.webView.scrollTo(0, 0);
                 // The overview (fit-to-width) scale is computed at load
-                // time for the initial browser size. After a resize,
-                // reload so the scale is recomputed for the fixed viewport.
+                // time for the initial 800x600 browser size. After a
+                // resize to the real screen resolution, reload so the
+                // scale is recomputed for the final size; otherwise the
+                // page stays scaled/offset from the initial size and
+                // looks off-center with blank space on the screen.
                 if (handle.webView.getUrl() != null) {
                     handle.webView.reload();
                 }
@@ -653,10 +646,8 @@ public final class WebDisplayBridge {
     }
 
     private static void layoutWebView(WebView webView, int width, int height) {
-        // Use a fixed viewport size so the page renders consistently
-        // (the mod scales the captured frame to the in-game screen block).
-        int widthSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY);
-        int heightSpec = View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY);
+        int widthSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.AT_MOST);
+        int heightSpec = View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST);
         webView.measure(widthSpec, heightSpec);
         webView.layout(0, 0, width, height);
     }
