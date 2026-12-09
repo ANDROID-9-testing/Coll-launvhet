@@ -81,11 +81,12 @@ public final class WebDisplayBridge {
             + "c.width=Math.max(2,pw*window.devicePixelRatio||1);c.height=Math.max(2,ph*window.devicePixelRatio||1);"
             + "v.style.display='none';"
             + "document.documentElement.appendChild(c);}"
-            + "try{var x=c.getContext('2d');x.drawImage(v,0,0,c.width,c.height);dbg['s'+i]='ok';}"
-            + "var d=ctx.getImageData(cx-8,cy-8,16,16).data,s=[0,0,0,0];"
-            + "for(var i=0;i<d.length;i++) s[i%4]+=d[i];"
-            + "dbg.probePx=s.map(function(v){return v/(d.length/4)|0});"
-            + "catch(e){dbg.probeErr=''+e;}}"
+            + "try{var x=c.getContext('2d');x.drawImage(v,0,0,c.width,c.height);dbg['s'+i]='ok';"
+            + "try{var d=x.getImageData(Math.max(0,(c.width/2|0)-4),Math.max(0,(c.height/2|0)-4),8,8).data;"
+            + "var sm=[0,0,0,0];for(var k=0;k<d.length;k++)sm[k%4]+=d[k];"
+            + "dbg.px=sm.map(function(vv){return (vv/(d.length/4))|0;});}"
+            + "catch(pe){dbg.pxErr=''+pe;}}"
+            + "catch(e){dbg['s'+i]='err:'+(e&&e.name?e.name:'?');}}"
             + "return JSON.stringify(dbg);})();";
 
     private static Context sContext;
@@ -679,8 +680,6 @@ public final class WebDisplayBridge {
         if (w <= 0 || h <= 0) {
             return null;
         }
-        // Log WebView state for diagnostics
-        Log.i(TAG, "Capture state: aw=" + handle.webView.isAttachedToWindow() + " ha=" + handle.webView.isHardwareAccelerated() + " lt=" + handle.webView.getLayerType() + " vn=" + handle.webView.getContext().getPackageManager().getPackageInfo(handle.webView.getContext().getPackageName(), 0).versionName);
         if (Build.VERSION.SDK_INT >= 26 && handle.hardwareCooldown <= 0) {
             int[] hardware = captureHardware(handle, w, h);
             if (hardware != null && !isMostlyBlack(hardware)) {
