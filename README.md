@@ -9,6 +9,7 @@ Sunshine Launcher is a free, open-source launcher for **Minecraft: Java Edition*
 ## Table of Contents
 
 * [Features](#features)
+* [Screenshots](#screenshots)
 * [Getting Sunshine Launcher](#getting-sunshine-launcher)
 * [Building](#building)
     * [Quick Build (Recommended)](#quick-build-recommended)
@@ -31,6 +32,19 @@ Sunshine Launcher is a free, open-source launcher for **Minecraft: Java Edition*
 * Browse and download mods without leaving the app: the built-in mod browser searches Modrinth and CurseForge, filtered by your instance's Minecraft version and mod loader (or any combination you pick in the filters). Required dependencies are downloaded automatically with the mod.
 * Manage installed mods per instance from the profile editor — see what is installed, enable/disable jars, and delete the ones you no longer want.
 * Touch controls, gamepad support, custom control layouts, multiple renderer options, and local/online account handling all carry over from the base launcher.
+
+## Screenshots
+
+<p align="center">
+  <img src="README%20screenshot/Screenshot_2026-12-10-16-45-45-294_org.angelauramc.amethyst.debug.jpg" width="240" alt="Main launcher menu">
+  <img src="README%20screenshot/Screenshot_2026-12-10-16-45-55-374_org.angelauramc.amethyst.debug.jpg" width="240" alt="Built-in mod downloader">
+</p>
+<p align="center">
+  <img src="README%20screenshot/Screenshot_2026-12-10-16-52-57-771_org.angelauramc.amethyst.debug.jpg" width="240" alt="WebDisplay in-game (screen 1)">
+  <img src="README%20screenshot/Screenshot_2026-12-10-16-49-46-443_org.angelauramc.amethyst.debug.jpg" width="240" alt="WebDisplay in-game (screen 2)">
+</p>
+
+<p align="center"><em>Main menu, built-in mod downloader, and WebDisplay in-game.</em></p>
 
 ## Getting Sunshine Launcher
 
