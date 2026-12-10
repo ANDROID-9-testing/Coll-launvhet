@@ -577,11 +577,23 @@ public class JREUtils {
             }
         }
 
-        if (!dlopen(renderLibrary) && !dlopen(findInLdLibPath(renderLibrary))) {
+        boolean loaded = dlopen(renderLibrary) || dlopen(findInLdLibPath(renderLibrary));
+        if (!loaded) {
+            String pluginLib = Tools.getCachedRendererPluginLib(renderLibrary);
+            if (pluginLib != null) {
+                Log.i("RENDER_LIBRARY", "Trying external renderer plugin: " + pluginLib);
+                loaded = dlopen(pluginLib);
+            }
+        }
+        if (!loaded) {
             Log.e("RENDER_LIBRARY","Failed to load renderer " + renderLibrary + ". Falling back to SFPEW/MobileGlues");
             LOCAL_RENDERER = "opengles_mobileglues";
             renderLibrary = "libmobileglues.so";
-            dlopen(NATIVE_LIB_DIR + "/libmobileglues.so");
+            loaded = dlopen(NATIVE_LIB_DIR + "/libmobileglues.so");
+            if (!loaded) {
+                String pluginMobileGlues = Tools.getCachedRendererPluginLib("libmobileglues.so");
+                if (pluginMobileGlues != null) dlopen(pluginMobileGlues);
+            }
         }
 
         // The final switch for using SFPEW.

@@ -1860,6 +1860,35 @@ public final class Tools {
     }
 
     /** Return the renderers that are compatible with this device */
+    private static final java.util.Map<String, String> sRendererPluginLibs = new java.util.HashMap<>();
+
+    public static synchronized String findRendererPluginLib(Context context, String libName) {
+        String cached = sRendererPluginLibs.get(libName);
+        if (cached != null) return cached.isEmpty() ? null : cached;
+        String found = "";
+        try {
+            PackageManager pm = context.getPackageManager();
+            for (android.content.pm.ApplicationInfo info : pm.getInstalledApplications(PackageManager.GET_META_DATA)) {
+                if (info.nativeLibraryDir == null) continue;
+                File f = new File(info.nativeLibraryDir, libName);
+                if (f.exists()) {
+                    String pkg = info.packageName == null ? "" : info.packageName.toLowerCase(java.util.Locale.ROOT);
+                    if (pkg.contains("renderer") || pkg.contains("mobileglues") || pkg.contains("ltw") || pkg.contains("plugin")) {
+                        found = f.getAbsolutePath();
+                        break;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        sRendererPluginLibs.put(libName, found);
+        return found.isEmpty() ? null : found;
+    }
+
+    public static synchronized String getCachedRendererPluginLib(String libName) {
+        String cached = sRendererPluginLibs.get(libName);
+        return (cached == null || cached.isEmpty()) ? null : cached;
+    }
+
     public static RenderersList getCompatibleRenderers(Context context) {
         if(sCompatibleRenderers != null) return sCompatibleRenderers;
         Resources resources = context.getResources();
@@ -1870,7 +1899,10 @@ public final class Tools {
         boolean deviceHasOSMesaZinkBinary = new File(Tools.NATIVE_LIB_DIR, "libOSMesa.so").exists();
         boolean deviceHasOpenGLES3 = JREUtils.getDetectedVersion() >= 3;
         // LTW is an optional proprietary dependency
-        boolean appHasLtw = new File(Tools.NATIVE_LIB_DIR, "libltw.so").exists();
+        boolean appHasLtw = new File(Tools.NATIVE_LIB_DIR, "libltw.so").exists()
+                || findRendererPluginLib(context, "libltw.so") != null;
+        boolean appHasMobileGlues = new File(Tools.NATIVE_LIB_DIR, "libmobileglues.so").exists()
+                || findRendererPluginLib(context, "libmobileglues.so") != null;
         boolean appHasKw = new File(Tools.NATIVE_LIB_DIR, "libng_gl4es.so").exists();
         List<String> rendererIds = new ArrayList<>(defaultRenderers.length);
         List<String> rendererNames = new ArrayList<>(defaultRendererNames.length);
@@ -1879,6 +1911,7 @@ public final class Tools {
             if(rendererId.contains("vulkan") && !deviceHasVulkan) continue;
             if(rendererId.contains("vulkan_zink") && !deviceHasOSMesaZinkBinary) continue;
             if(rendererId.contains("ltw") && (!deviceHasOpenGLES3 || !appHasLtw)) continue;
+            if(rendererId.contains("mobileglues") && !appHasMobileGlues) continue;
             if(rendererId.contains("opengles2") && (!deviceHasOpenGLES3 || !appHasKw)) continue;
             rendererIds.add(rendererId);
             rendererNames.add(defaultRendererNames[i]);
@@ -1897,6 +1930,9 @@ public final class Tools {
     /** Releases the cache of compatible renderers. */
     public static void releaseRenderersCache() {
         sCompatibleRenderers = null;
+        synchronized (Tools.class) {
+            sRendererPluginLibs.clear();
+        }
         System.gc();
     }
 
