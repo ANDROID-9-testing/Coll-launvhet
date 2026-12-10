@@ -78,7 +78,7 @@ public final class WebDisplayBridge {
             + "if(r.width<10||r.height<10){v.style.display='none';dbg['s'+i]='small';continue;}"
             + "var c=ex[i];if(!c){c=document.createElement('canvas');c.setAttribute('data-sunshine-mirror','1');"
             + "c.style.cssText='position:fixed;pointer-events:none;background:transparent;z-index:0;';"
-            + "document.documentElement.appendChild(c);}"
+            + "(v.parentNode||document.documentElement).insertBefore(c,v);}"
             + "var dpr=window.devicePixelRatio||1;var bw=Math.max(2,Math.round(r.width*dpr)),bh=Math.max(2,Math.round(r.height*dpr));"
             + "if(c.width!==bw||c.height!==bh){c.width=bw;c.height=bh;}"
             + "c.style.left=r.left+'px';c.style.top=r.top+'px';c.style.width=r.width+'px';c.style.height=r.height+'px';"
