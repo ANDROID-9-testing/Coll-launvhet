@@ -100,8 +100,23 @@ If you need more control over the build process, follow these steps:
 * [x] Game surface zooming
 * [x] New input pipe rewritten to native code
 * [x] Rewritten entire controls system
-* [x] latest release 36+ have web display suport using web droid mods
+* [x] WebDisplay support (in-game browser/video) in recent releases
 * [ ] More to come!
+
+## WebDisplay / MCEF setup
+
+To use WebDisplay in-game, install the Sunshine MCEF mod that matches your Minecraft version:
+
+- [ ] Download the MCEF jar for your Minecraft version
+- [ ] Put the jar in your instance `mods/` folder (or install it from the launcher)
+- [ ] Launch the instance with a compatible mod loader (Forge/Fabric as required by that version)
+- [ ] Open a WebDisplay screen and test a link (YouTube or a direct `.mp4`)
+
+**Downloads (latest):**
+- Minecraft **1.12.2 (Forge)**: [sunshine-mcef-1.12.2-1.0.4.jar](https://github.com/ANDROID-9-testing/Sunshine-Launcher/releases/latest/download/sunshine-mcef-1.12.2-1.0.4.jar)
+- Minecraft **1.21.1**: [sunshine-mcef-1.2.2.jar](https://github.com/ANDROID-9-testing/Sunshine-Launcher/releases/latest/download/sunshine-mcef-1.2.2.jar)
+
+> Tip: use only one MCEF provider at a time. If you use the original WebDisplays mod, don't install another MCEF provider jar alongside the Sunshine MCEF jar.
 
 ## Known Issues
 
