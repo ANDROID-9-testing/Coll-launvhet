@@ -424,7 +424,7 @@ public final class WebDisplayBridge {
                 + "Chrome/124.0.0.0 Safari/537.36");
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
-        settings.setTextZoom(100);
+        settings.setTextZoom(70);
         settings.setLoadsImagesAutomatically(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         // Keep navigations inside the WebView: without a client, the
