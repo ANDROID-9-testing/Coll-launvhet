@@ -424,6 +424,7 @@ public final class WebDisplayBridge {
                 + "Chrome/124.0.0.0 Safari/537.36");
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
+        settings.setTextZoom(100);
         settings.setLoadsImagesAutomatically(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         // Keep navigations inside the WebView: without a client, the
@@ -646,8 +647,8 @@ public final class WebDisplayBridge {
     }
 
     private static void layoutWebView(WebView webView, int width, int height) {
-        int widthSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.AT_MOST);
-        int heightSpec = View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST);
+        int widthSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY);
+        int heightSpec = View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY);
         webView.measure(widthSpec, heightSpec);
         webView.layout(0, 0, width, height);
     }
