@@ -1866,22 +1866,26 @@ public final class Tools {
         String cached = sRendererPluginLibs.get(libName);
         if (cached != null) return cached.isEmpty() ? null : cached;
         String found = "";
+        String foundPreferred = "";
         try {
             PackageManager pm = context.getPackageManager();
             for (android.content.pm.ApplicationInfo info : pm.getInstalledApplications(PackageManager.GET_META_DATA)) {
-                if (info.nativeLibraryDir == null) continue;
+                if (info == null || info.nativeLibraryDir == null) continue;
                 File f = new File(info.nativeLibraryDir, libName);
-                if (f.exists()) {
-                    String pkg = info.packageName == null ? "" : info.packageName.toLowerCase(java.util.Locale.ROOT);
-                    if (pkg.contains("renderer") || pkg.contains("mobileglues") || pkg.contains("ltw") || pkg.contains("plugin")) {
-                        found = f.getAbsolutePath();
-                        break;
-                    }
+                if (!f.exists()) continue;
+                found = f.getAbsolutePath();
+                String pkg = info.packageName == null ? "" : info.packageName.toLowerCase(java.util.Locale.ROOT);
+                // Prefer known/obvious renderer plugin packages, but accept any app providing the lib.
+                if (pkg.contains("renderer") || pkg.contains("mobileglues") || pkg.contains("ltw") || pkg.contains("plugin")
+                        || pkg.contains("mesa") || pkg.contains("vulkan") || pkg.contains("turnip") || pkg.contains("zink")) {
+                    foundPreferred = f.getAbsolutePath();
+                    break;
                 }
             }
         } catch (Throwable ignored) {}
-        sRendererPluginLibs.put(libName, found);
-        return found.isEmpty() ? null : found;
+        String result = !foundPreferred.isEmpty() ? foundPreferred : found;
+        sRendererPluginLibs.put(libName, result);
+        return result.isEmpty() ? null : result;
     }
 
     public static synchronized String getCachedRendererPluginLib(String libName) {
