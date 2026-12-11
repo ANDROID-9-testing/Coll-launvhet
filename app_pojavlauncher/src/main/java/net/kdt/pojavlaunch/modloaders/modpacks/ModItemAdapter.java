@@ -503,7 +503,7 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                 String name = modDetail.versionNames[i];
                 if(wantedMc != null) {
                     if(wantedMc.equals(mc)) score += 4;
-                    if(name != null && name.contains(wantedMc)) score += 2;
+                    if(name != null && containsVersionToken(name, wantedMc)) score += 2;
                 }
                 if(wantedLoader != null && name != null
                         && name.toLowerCase(java.util.Locale.ROOT).contains(wantedLoader.toLowerCase(java.util.Locale.ROOT))) score += 1;
@@ -513,6 +513,19 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                 }
             }
             return best;
+        }
+
+        private static boolean containsVersionToken(String haystack, String version) {
+            int idx = haystack.indexOf(version);
+            while (idx >= 0) {
+                int before = idx - 1;
+                int after = idx + version.length();
+                boolean beforeOk = before < 0 || !Character.isDigit(haystack.charAt(before));
+                boolean afterOk = after >= haystack.length() || !Character.isDigit(haystack.charAt(after));
+                if (beforeOk && afterOk) return true;
+                idx = haystack.indexOf(version, idx + 1);
+            }
+            return false;
         }
 
         private int getSourceDrawable(int apiSource) {
