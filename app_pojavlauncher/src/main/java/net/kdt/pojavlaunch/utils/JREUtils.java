@@ -577,13 +577,15 @@ public class JREUtils {
             }
         }
 
-        boolean loaded = dlopen(renderLibrary) || dlopen(findInLdLibPath(renderLibrary));
+        String pluginLib = Tools.getCachedRendererPluginLib(renderLibrary);
+        boolean loaded = false;
+        // Prefer external plugin when present (allows dedicated MobileGlues/LTW plugin to override built-in).
+        if (pluginLib != null) {
+            Log.i("RENDER_LIBRARY", "Trying external renderer plugin: " + pluginLib);
+            loaded = dlopen(pluginLib);
+        }
         if (!loaded) {
-            String pluginLib = Tools.getCachedRendererPluginLib(renderLibrary);
-            if (pluginLib != null) {
-                Log.i("RENDER_LIBRARY", "Trying external renderer plugin: " + pluginLib);
-                loaded = dlopen(pluginLib);
-            }
+            loaded = dlopen(renderLibrary) || dlopen(findInLdLibPath(renderLibrary));
         }
         if (!loaded) {
             Log.e("RENDER_LIBRARY","Failed to load renderer " + renderLibrary + ". Falling back to SFPEW/MobileGlues");
