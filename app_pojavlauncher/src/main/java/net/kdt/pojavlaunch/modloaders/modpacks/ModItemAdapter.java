@@ -515,7 +515,7 @@ public class ModItemAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             return best;
         }
 
-        private static boolean containsVersionToken(String haystack, String version) {
+        private boolean containsVersionToken(String haystack, String version) {
             int idx = haystack.indexOf(version);
             while (idx >= 0) {
                 int before = idx - 1;
