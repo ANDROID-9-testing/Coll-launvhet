@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "sable_jolt_physics",
+  "version": "${version}",
+  "name": "Sable-Jolt-Physics",
+  "description": "",
+  "icon": "assets/sable_jolt_physics/icon.png",
+  "authors": [
+    ""
+  ],
+  "contact": {
+    "homepage": ""
+  },
+  "license": "LGPL-3.0",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.behindthescenery.sableJoltPhysics.fabric.SableJoltPhysicsFabric"
+    ],
+    "client": [
+      "dev.behindthescenery.sableJoltPhysics.fabric.client.SableJoltPhysicsFabricClient"
+    ]
+  },
+  "mixins": [
+    "sable_jolt_physics.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*",
+    "sable": "*"
+  },
+  "suggests": {
+    "another-mod": "*"
+  }
+}
