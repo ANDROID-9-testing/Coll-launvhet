@@ -2,9 +2,14 @@ name: Build Sable Jolt Physics Android (manual)
 
 on:
   workflow_dispatch:
+    inputs:
+      flavor:
+        description: "jolt-jni Android flavor (SpRelease or SpDebug). Dp not published on Maven for 6.1.1."
+        required: false
+        default: "SpRelease"
 
 jobs:
-  build-android-native:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout launcher repo
@@ -16,26 +21,16 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Install Android NDK
+      - name: Download jolt-jni Android native (6.1.1)
         run: |
           set -euxo pipefail
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          set +o pipefail
-          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses || true
-          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" "cmake;3.22.1"
-          set -o pipefail
-
-      - name: Build jolt-jni Android arm64 (Dp, Release)
-        run: |
-          set -euxo pipefail
-          git clone --depth 1 --branch 6.1.1 https://github.com/stephengold/jolt-jni.git /tmp/jolt-jni
-          cd /tmp/jolt-jni
-          ./gradlew --build-file android.gradle assembleDpRelease -Pflavor=Dp -Ptarget=Android_ARM8 --stacktrace
-          find build -name "*.aar" -ls
-          unzip -l build/outputs/aar/*Dp-release*.aar | head -40
+          FLAVOR="${{ inputs.flavor }}"
+          URL="https://repo1.maven.org/maven2/com/github/stephengold/jolt-jni-Android/6.1.1/jolt-jni-Android-6.1.1-${FLAVOR}.aar"
+          curl -L -o /tmp/jolt-android.aar "$URL"
+          unzip -l /tmp/jolt-android.aar | head -40
           mkdir -p "$GITHUB_WORKSPACE/sable-jolt-physics-android/common/src/main/resources/android/aarch64/com/github/stephengold"
-          unzip -j build/outputs/aar/*Dp-release*.aar "jni/arm64-v8a/libjoltjni.so" -d /tmp
-          cp /tmp/libjoltjni.so "$GITHUB_WORKSPACE/sable-jolt-physics-android/common/src/main/resources/android/aarch64/com/github/stephengold/libjoltjni.so"
+          unzip -j /tmp/jolt-android.aar "jni/arm64-v8a/libjoltjni.so" -d /tmp/jolt
+          cp /tmp/jolt/libjoltjni.so "$GITHUB_WORKSPACE/sable-jolt-physics-android/common/src/main/resources/android/aarch64/com/github/stephengold/libjoltjni.so"
           ls -lh "$GITHUB_WORKSPACE/sable-jolt-physics-android/common/src/main/resources/android/aarch64/com/github/stephengold/libjoltjni.so"
 
       - name: Set up Gradle
