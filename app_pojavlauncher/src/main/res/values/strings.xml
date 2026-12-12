@@ -284,6 +284,8 @@
     <string name="create_profile">Create new profile</string>
     <string name="preference_shader_dump_title">Enable shader dumping</string>
     <string name="preference_shader_dump_description">Log converted shaders into the log file.</string>
+    <string name="preference_disable_sfpew_title">Disable SimpleFPEWrapper</string>
+    <string name="preference_disable_sfpew_description">Disables the SimpleFPEWrapper compatibility layer. May improve performance on some renderers (e.g. Zink), but can break others.</string>
     <string name="percent_format" translatable="false">%d%%</string>
     <string name="millisecond_format">%d ms</string>
     <string name="customctrl_editor_exit_title">Leaving?</string>
@@ -530,9 +532,9 @@
     <string name="sodium_override_summaryOff">Using sodium may cause visual bugs and crashes. You have been warned.</string>
     <string name="sodium_override_summaryOn">Sodium is not supported. No help will be given if you encounter any issues.</string>
     <!--  Make sure the people turning this on can read English.  -->
-    <string name="sodium_math_warning_title" translatable="false">Solve the math question to enable</string>
+    <string name="sodium_math_warning_title" translatable="false">Enable Sodium override</string>
     <string name="sodium_math_warning_message" translatable="false">
-    Sodium is unsupported, you are on your own. No support will be given in the discord server.\nUsing sodium may result in bugs, glitches, and crashes. No help will be given even if you lose any of your worlds or saves.\n\nNow what\'s %1$s multiplied by %2$s plus %3$s minus %4$s?
+    Sodium is unsupported, you are on your own. No support will be given in the discord server.\nUsing sodium may result in bugs, glitches, and crashes. No help will be given even if you lose any of your worlds or saves.
     </string>
     <string name="not_modpack_file">Not a modpack file!</string>
     <string name="global_not_installed">Not Installed</string>

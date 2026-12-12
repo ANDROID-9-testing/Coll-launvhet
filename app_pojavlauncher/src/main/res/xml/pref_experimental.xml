@@ -9,6 +9,12 @@
             android:title="@string/preference_shader_dump_title"
             android:summary="@string/preference_shader_dump_description"
             />
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="disable_sfpew"
+            android:title="@string/preference_disable_sfpew_title"
+            android:summary="@string/preference_disable_sfpew_description"
+            />
         <SwitchPreference
             android:defaultValue="false"
             android:key="bigCoreAffinity"

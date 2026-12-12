@@ -64,48 +64,27 @@ public class MathQuestionPreference extends SwitchPreferenceCompat {
 
     @Override
     protected void onClick() {
-        if (isChecked()) { // Don't ask for braincells if turning off
+        if (isChecked()) { // Don't ask for confirmation when turning off
             super.onClick();
             return;
         }
 
-        Random random = new Random();
-        int a = random.nextInt(10) + 1;
-        int b = random.nextInt(10) + 1;
-        int c = random.nextInt(10) + 1;
-        int d = random.nextInt(10) + 1;
-        final int answer = (a * b) + c - d;
         final Context ctx = getContext();
-        final EditText input = new EditText(ctx);
-        input.setInputType(InputType.TYPE_NUMBER_FLAG_SIGNED | InputType.TYPE_CLASS_NUMBER);
-
         mathDialog = new AlertDialog.Builder(ctx)
                 .setTitle(R.string.sodium_math_warning_title)
-                .setMessage(ctx.getString(R.string.sodium_math_warning_message, intToWord(a), intToWord(b), intToWord(c), intToWord(d)))
-                .setView(input)
-                .setPositiveButton(ctx.getText(android.R.string.ok), (dialog, which) -> {
-                    try {
-                        int userAnswer = Integer.parseInt(input.getText().toString());
-                        if (userAnswer == answer) {
-                            super.onClick();
-                        } else {
-                            dialog(ctx, "Wrong!", "You failed the math test!");
-                        }
-                    } catch (NumberFormatException e) {
-                        Toast.makeText(ctx, "Please enter a number.", Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setNegativeButton("Cancel", null)
+                .setMessage(R.string.sodium_math_warning_message)
+                .setPositiveButton(ctx.getText(android.R.string.ok), (dialog, which) -> super.onClick())
+                .setNegativeButton(android.R.string.cancel, null)
                 .show();
 
         Button positiveButton = mathDialog.getButton(DialogInterface.BUTTON_POSITIVE);
         positiveButton.setEnabled(false);
-        int waitTime = 45;
+        int waitTime = 10;
         new CountDownTimer(waitTime * 1000L, 1000L) {
             @Override
             public void onTick(long millisUntilFinished) {
                 long secondsLeft = (millisUntilFinished / 1000) + 1;
-                positiveButton.setText(String.format(Locale.ROOT, "%s(%d)", ctx.getString(android.R.string.ok), secondsLeft));
+                positiveButton.setText(String.format(Locale.ROOT, "%s (%d)", ctx.getString(android.R.string.ok), secondsLeft));
             }
 
             @Override

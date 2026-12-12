@@ -266,6 +266,9 @@ public class JREUtils {
                 // Don't use with Zink, it also does the same thing.
                 Tools.useSFPEW = false;
             }
+            if (LauncherPreferences.PREF_DISABLE_SFPEW) {
+                Tools.useSFPEW = false;
+            }
             if (Tools.useSFPEW) {
                 envMap.put("SFPEW_EGL", envMap.get("POJAVEXEC_EGL"));
             }
@@ -599,6 +602,9 @@ public class JREUtils {
         }
 
         // The final switch for using SFPEW.
+        if (LauncherPreferences.PREF_DISABLE_SFPEW) {
+            Tools.useSFPEW = false;
+        }
         if (Tools.useSFPEW) {
             renderLibrary = "libSimpleFPEWrapper.so";
         }
