@@ -28,7 +28,7 @@ jobs:
           set -euxo pipefail
           git clone --depth 1 --branch 6.1.1 https://github.com/stephengold/jolt-jni.git /tmp/jolt-jni
           cd /tmp/jolt-jni
-          ./gradlew -b android.gradle assembleDpRelease -Pflavor=Dp -Ptarget=Android_ARM8 --stacktrace
+          ./gradlew --build-file android.gradle assembleDpRelease -Pflavor=Dp -Ptarget=Android_ARM8 --stacktrace
           find build -name "*.aar" -ls
           unzip -l build/outputs/aar/*Dp-release*.aar | head -40
           mkdir -p "$GITHUB_WORKSPACE/sable-jolt-physics-android/common/src/main/resources/android/aarch64/com/github/stephengold"
