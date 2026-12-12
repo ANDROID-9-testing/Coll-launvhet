@@ -2,17 +2,12 @@ name: Build Sable Jolt Physics Android (manual)
 
 on:
   workflow_dispatch:
-    inputs:
-      jolt_jni_ref:
-        description: "jolt-jni git ref/tag to build Android native from (leave empty to skip native build)"
-        required: false
-        default: ""
 
 jobs:
-  build:
+  build-android-native:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout launcher repo
         uses: actions/checkout@v4
 
       - name: Set up JDK 21
@@ -21,36 +16,30 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Set up Android SDK/NDK
+        uses: android-actions/setup-android@v3
+      - name: Install NDK
+        run: sdkmanager "ndk;27.2.12479018"
+
+      - name: Build jolt-jni Android arm64 (Dp, Release)
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 --branch 6.1.1 https://github.com/stephengold/jolt-jni.git /tmp/jolt-jni
+          cd /tmp/jolt-jni
+          ./gradlew -b android.gradle assembleDpRelease -Pflavor=Dp -Ptarget=Android_ARM8 --stacktrace
+          find build -name "*.aar" -ls
+          unzip -l build/outputs/aar/*Dp-release*.aar | head -40
+          mkdir -p "$GITHUB_WORKSPACE/sable-jolt-physics-android/common/src/main/resources/android/aarch64/com/github/stephengold"
+          unzip -j build/outputs/aar/*Dp-release*.aar "jni/arm64-v8a/libjoltjni.so" -d /tmp
+          cp /tmp/libjoltjni.so "$GITHUB_WORKSPACE/sable-jolt-physics-android/common/src/main/resources/android/aarch64/com/github/stephengold/libjoltjni.so"
+          ls -lh "$GITHUB_WORKSPACE/sable-jolt-physics-android/common/src/main/resources/android/aarch64/com/github/stephengold/libjoltjni.so"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
 
-      - name: Set up Android NDK
-        if: ${{ inputs.jolt_jni_ref != '' }}
-        uses: nttld/setup-ndk@v1
-        id: setup-ndk
-        with:
-          ndk-version: r27b
-          add-to-path: true
-
-      - name: Build jolt-jni Android arm64 native (experimental)
-        if: ${{ inputs.jolt_jni_ref != '' }}
-        run: |
-          set -euxo pipefail
-          git clone --depth 1 --branch "${{ inputs.jolt_jni_ref }}" https://github.com/stephengold/jolt-jni.git /tmp/jolt-jni
-          cd /tmp/jolt-jni
-          # jolt-jni build system varies by version; try common Gradle/Android targets.
-          if ./gradlew tasks --all | grep -q assembleAndroid; then
-            ./gradlew assembleAndroid
-          else
-            ./gradlew build
-          fi
-          find . -name "libjoltjni.so" -ls
-          mkdir -p "$GITHUB_WORKSPACE/sable-jolt-physics-android/common/src/main/resources/android/aarch64/com/github/stephengold"
-          cp "$(find . -name libjoltjni.so | head -n 1)" "$GITHUB_WORKSPACE/sable-jolt-physics-android/common/src/main/resources/android/aarch64/com/github/stephengold/libjoltjni.so"
-
-      - name: Build mod jars
+      - name: Build Sable Jolt Physics mod jars
         working-directory: sable-jolt-physics-android
         run: gradle build --stacktrace
 
@@ -59,6 +48,13 @@ jobs:
         with:
           name: sable-jolt-physics-android
           path: |
-            sable-jolt-physics-android/fabric/build/libs/*.jar
             sable-jolt-physics-android/neoforge/build/libs/*.jar
+            sable-jolt-physics-android/fabric/build/libs/*.jar
+          if-no-files-found: warn
+
+      - name: Upload android native
+        uses: actions/upload-artifact@v4
+        with:
+          name: jolt-jni-android-arm64
+          path: sable-jolt-physics-android/common/src/main/resources/android/aarch64/com/github/stephengold/libjoltjni.so
           if-no-files-found: warn
